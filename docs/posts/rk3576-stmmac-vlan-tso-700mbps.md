@@ -5,27 +5,60 @@ description: 从“绑小核收包 900Mbps、发包只有 700Mbps”的反直觉
 
 # RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记
 
-在一台基于 RK3576（4×Cortex-A53 小核 `cpu0~3` + 4×Cortex-A72 大核 `cpu4~7`，Linux 6.1）的嵌入式网关设备上测试千兆以太网吞吐时，我们遇到了一个颇让人困惑的现象。
+在一台基于 RK3576（Linux 6.1）的嵌入式网关设备上测千兆以太网吞吐时，我们碰到了一个颇让人困惑的现象：GMAC0 网卡中断落在大核上时，双向都能稳跑 **900+ Mbps**；可一旦把中断固定到 Cortex-A53 小核并锁死满频，收包依然 **900 Mbps**，发包却掉到了 **700 Mbps**。
 
-当 GMAC0 网卡中断落在 A72 大核时，`iperf3` 双向都能轻松跑到 **900+ Mbps**。但把中断绑到 A53 小核，同时把大小核与内存频域全部锁到 `performance` 满频后：
+初看之下，这很像小核算力不足导致的瓶颈；但顺着“收发不对称”这个破绽往下查，最终却指向了 Linux 虚拟网络栈里一条极易被忽略的卸载失效链。如果你也在嵌入式 Linux 上使用 VLAN、网桥或网关架构，接下来的排查过程或许能帮你少走弯路。
+
+## 硬件拓扑与测试流程
+
+在开始排查前，先交待清楚这套设备的软硬件环境与复现步骤，方便后续对照每一层的数据流向。
+
+### 硬件连接与板端网络架构
+
+- **主控与网卡**：RK3576 采用 4×Cortex-A53 小核（`cpu0~3`）+ 4×Cortex-A72 大核（`cpu4~7`），运行 Linux 6.1；板载千兆以太网口 `eth0` 对应 GMAC0（`stmmac` 驱动，单硬件队列、单中断）。
+- **外部交换机连线**：采用路由器常见的 **单口 Trunk 双 VLAN（Router-on-a-Stick）** 结构——`eth0` 通过 RGMII 1Gbps 固定速率直连外部交换机（Switch）的 Trunk 口；Switch 内部划分两个 802.1Q VLAN：WAN 口（Access VLAN 100，接上联路由器）和 LAN 下行口（Access VLAN 200，其中 1 个端口直连千兆测试 PC，IP 为 `192.168.10.100`）。
+- **板端 Linux 接口栈**：内核在物理口 `eth0` 上拆出 `eth0.100`（WAN，走独立路由）和 `eth0.200`（LAN）；为了把有线与无线客户端统一在同一个局域网段，系统将 `eth0.200` 与无线 AP 接口 `wlan0 / wlan1` 一同加入软件网桥 `br0`，并将网关 LAN 业务 IP `192.168.10.2/24` 配在 `br0` 上。
+
+![RK3576 网关硬件连接与 iperf3 测试拓扑](/images/rk3576-test-topology.svg)
+
+### 测试步骤与异常现象
+
+复现测试只需三步：
+
+1. 在接在 Switch LAN 下行口的测试 PC（`192.168.10.100`）启动服务端：`iperf3 -s`。
+2. 在 RK3576 板端停用 `irqbalance` 避免中断自动迁移，查出 `eth0` 中断号并将其分别绑定到大核（`cpu4`）或小核（`cpu2`），同时将大小核簇和内存频域（DMC）全部锁至 `performance` 满频：
 
 ```bash
+# 查询 GMAC0 (eth0) 中断号（下文以 <IRQ> 表示）
+grep eth0 /proc/interrupts
+
+# 固定网卡中断到小核 cpu2（对照组改为 4），并锁定大小核与内存满频
 echo 2 > /proc/irq/<IRQ>/smp_affinity_list
 echo performance > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 echo performance > /sys/devices/system/cpu/cpufreq/policy4/scaling_governor
 echo performance > /sys/devices/platform/dmc/devfreq/dmc/governor
 ```
 
-测速结果出现了明显的方向不对称：
+3. 在板端分别测发包（TX）与收包（RX）：
 
-- **收包（`PC -> 开发板`）**：依然稳定 **900 Mbps**
-- **发包（`开发板 -> PC`）**：停在 **700 Mbps**，锁满频后几乎没有变化
+```bash
+# 板端发包 TX（开发板 -> PC）：路径 iperf3 -> br0 -> eth0.200 -> eth0 -> Switch -> PC
+iperf3 -c 192.168.10.100
 
-看到这组数字，大脑很容易立刻给出一个“合情合理”的解释：Cortex-A53 是顺序执行小核、共享 512KB L2，单核算力不到乱序执行 A72 的一半，GMAC0 又是单硬件队列、单中断——小核跑不满千兆，听上去再自然不过。
+# 板端收包 RX（PC -> 开发板）：路径 PC -> Switch -> eth0 -> eth0.200 -> br0 -> iperf3
+iperf3 -c 192.168.10.100 -R
+```
+
+对照两组中断绑定结果，现象非常鲜明：
+
+- **中断绑在大核 `cpu4`**：TX 与 RX 双向均稳定在 **900+ Mbps**；
+- **中断绑在小核 `cpu2`**：
+  - **收包 RX（`PC -> 开发板`）**：依然稳定 **900 Mbps**；
+  - **发包 TX（`开发板 -> PC`）**：停在 **700 Mbps**，锁满频后没有任何改善。
+
+看到这组数字，第一反应很容易给出一个看似合理的解释：Cortex-A53 是顺序执行小核、共享 512KB L2，单核算力不到乱序执行 A72 的一半，GMAC0 又是单队列单中断——小核跑不满千兆，听上去再自然不过。
 
 但仔细想一秒，这里藏着一个不太对劲的细节：**如果真是 A53 小核算力见底，为什么通常更消耗 CPU 的收包方向能稳跑 900Mbps，发包方向却卡在了 700Mbps？**
-
-顺着这个不起眼的破绽往下查，我们一步步掀开了 Linux 虚拟网络栈里一条很容易被忽略的卸载失效链。如果你也在嵌入式 Linux 上做过 VLAN、网桥或网关开发，接下来的排查过程或许能帮你在遇到类似吞吐异常时少走弯路。
 
 ## 先建标尺：A53 小核到底能不能跑满千兆？
 
@@ -101,15 +134,11 @@ rm -f /tmp/s1
 
 线索已经把范围缩得很窄了：**究竟是什么原因，让这台设备在发送同样数据时，每包开销比标准 EVB 高得多——而且偏偏只拖慢发包，不影响收包？**
 
-## 打开网络拓扑：谁悄悄关掉了硬件卸载？
+## 顺着发包路径排查：谁悄悄关掉了硬件卸载？
 
-把两台板子的软件配置摆在一起对比，最显眼的差异在于网络结构。
+对比前面建立的标准 EVB 基线，两台设备最大的差异就在开篇交代的网络架构上：标准 EVB 从物理口 `eth1` 直发千兆 PHY，而这台网关设备的 LAN 发包必须依次穿过 **`br0 -> eth0.200 -> eth0`** 三层接口。
 
-标准 EVB 是物理口直连千兆 PHY；而这台网关设备采用的是嵌入式路由器非常典型的 **Router-on-a-Stick（单口 Trunk 双 VLAN + 软件网桥）** 拓扑：外部交换机通过一条 RGMII 1Gbps Trunk 链路把 WAN（VLAN 100）和 LAN（VLAN 200）同时送进 `eth0`，Linux 内核拆出 `eth0.100` 和 `eth0.200` 两个 802.1Q 子接口，再把有线 LAN 口 `eth0.200` 与无线 AP 接口 `wlan0 / wlan1` 一起桥进 `br0`，对外统一提供 `192.168.10.2/24` 业务地址：
-
-![RK3576 单口 Trunk VLAN + Bridge 网络拓扑与卸载失效路径图](/images/rk3576-vlan-bridge-tso-topology.svg)
-
-沿着这条发包路径（`iperf3 -> TCP/IP -> br0 -> eth0.200 -> eth0`），我们逐项排查可能放大单包开销的环节：
+沿着这条路径，我们逐项排查可能放大单包开销的环节：
 
 1. **DMA Cache 同步**：检查 `/proc/device-tree/ethernet@2a220000/dma-coherent`，属性存在，硬件缓存一致性已开启，排除软件刷 Cache；
 2. **防火墙与网桥过滤**：检查 `net.bridge.bridge-nf-call-iptables`（未加载 `br_netfilter`）与 `iptables-save | wc -l`（仅 7 行），排除 Netfilter 规则耗时；
@@ -321,6 +350,10 @@ if ((features & NETIF_F_GSO) && !(features & NETIF_F_SG))
 3. **网桥内共存无线口依然安全**：`NETIF_F_SG` 和 `NETIF_F_ALL_TSO` 属于 `NETIF_F_ONE_FOR_ALL`，只要有线从口 `eth0.200` 恢复了 `SG + TSO + CSUM`，即便 `br0` 下还桥接着不支持 `SG` 的 `wlan0 / wlan1`，`br0` 也会自动开启全套卸载；而发往无线口的大包，内核会在进入无线驱动前自动走软件分段回退，互不干扰。
 
 ### 补丁前后实机对比
+
+把整个卸载断点、补丁切入点与补丁前后的发包形态汇总在一张图里，前后变化一目了然：
+
+![RK3576 VLAN + Bridge 卸载失效断点与补丁前后对比图](/images/rk3576-vlan-bridge-tso-topology.svg)
 
 合入补丁并重新烧录后，保持 `br0 -> eth0.200 -> eth0` 拓扑与中断绑定小核 `cpu2` 不变，各项指标同步恢复正常：
 

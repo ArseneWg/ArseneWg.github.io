@@ -1,0 +1,338 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="630" viewBox="0 0 1320 630">
+  <defs>
+    <style>
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .h-label { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .h-light { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; fill: #475569; }
+      .sub-bold { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 11px; fill: #1E293B; }
+      .mono-xs { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; }
+      .pill { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 10.5px; font-weight: 700; }
+    </style>
+
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <filter id="pcbShadow" x="-2%" y="-2%" width="104%" height="106%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+
+    <linearGradient id="chipGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="switchGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7C3AED"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D97706"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1320" height="630" fill="#F8FAFC"/>
+
+  <!-- ==================== TOP HEADER & LEGEND ==================== -->
+  <text x="28" y="42" class="title">RK3576 网关硬件连接与 iperf3 测试拓扑</text>
+
+  <g transform="translate(804, 22)">
+    <rect x="0" y="0" width="488" height="32" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <line x1="18" y1="16" x2="42" y2="16" stroke="#2563EB" stroke-width="3"/>
+    <text x="50" y="20" class="sub">LAN 测速路径 (VLAN 200)</text>
+    <line x1="210" y1="16" x2="234" y2="16" stroke="#0D9488" stroke-width="2.2" stroke-dasharray="4,3"/>
+    <text x="242" y="20" class="sub">WAN (VLAN 100)</text>
+    <line x1="364" y1="16" x2="388" y2="16" stroke="#7C3AED" stroke-width="2.2" stroke-dasharray="3,3"/>
+    <text x="396" y="20" class="sub">Wi-Fi 空口</text>
+  </g>
+
+  <!-- ==================== RK3576 GATEWAY BOARD (PCB) ==================== -->
+  <g filter="url(#pcbShadow)">
+    <rect x="28" y="70" width="716" height="446" rx="16" fill="#FFFFFF" stroke="#64748B" stroke-width="2"/>
+    <rect x="28" y="70" width="716" height="34" rx="16" fill="#0F172A"/>
+    <rect x="28" y="90" width="716" height="14" fill="#0F172A"/>
+    <!-- Mounting Holes -->
+    <circle cx="46" cy="87" r="5" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+    <circle cx="726" cy="87" r="5" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+    <circle cx="46" cy="498" r="5" fill="#F8FAFC" stroke="#F59E0B" stroke-width="2"/>
+    <circle cx="726" cy="498" r="5" fill="#F8FAFC" stroke="#F59E0B" stroke-width="2"/>
+    <text x="64" y="92" class="h-light">RK3576 嵌入式网关主板（Linux 6.1）</text>
+    <text x="710" y="92" text-anchor="end" class="mono-xs" fill="#94A3B8">4×A72 + 4×A53 · GMAC0</text>
+  </g>
+
+  <!-- ===== RK3576 SoC IC CHIP ===== -->
+  <g transform="translate(50, 128)">
+    <g fill="#94A3B8">
+      <rect x="0" y="18" width="12" height="5" rx="1"/>
+      <rect x="0" y="34" width="12" height="5" rx="1"/>
+      <rect x="0" y="50" width="12" height="5" rx="1"/>
+      <rect x="0" y="66" width="12" height="5" rx="1"/>
+      <rect x="0" y="82" width="12" height="5" rx="1"/>
+      <rect x="0" y="98" width="12" height="5" rx="1"/>
+      <rect x="142" y="18" width="12" height="5" rx="1"/>
+      <rect x="142" y="34" width="12" height="5" rx="1"/>
+      <rect x="142" y="50" width="12" height="5" rx="1"/>
+      <rect x="142" y="66" width="12" height="5" rx="1"/>
+      <rect x="142" y="82" width="12" height="5" rx="1"/>
+      <rect x="142" y="98" width="12" height="5" rx="1"/>
+      <rect x="26" y="0" width="5" height="10" rx="1"/>
+      <rect x="46" y="0" width="5" height="10" rx="1"/>
+      <rect x="66" y="0" width="5" height="10" rx="1"/>
+      <rect x="86" y="0" width="5" height="10" rx="1"/>
+      <rect x="106" y="0" width="5" height="10" rx="1"/>
+      <rect x="26" y="114" width="5" height="10" rx="1"/>
+      <rect x="46" y="114" width="5" height="10" rx="1"/>
+      <rect x="66" y="114" width="5" height="10" rx="1"/>
+      <rect x="86" y="114" width="5" height="10" rx="1"/>
+      <rect x="106" y="114" width="5" height="10" rx="1"/>
+    </g>
+    <rect x="12" y="10" width="130" height="104" rx="10" fill="url(#chipGrad)" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="24" cy="22" r="2.5" fill="#F59E0B"/>
+    <text x="77" y="29" text-anchor="middle" class="h-light">RK3576 SoC</text>
+
+    <text x="22" y="47" class="mono-xs" fill="#93C5FD">A72 大核 ×4</text>
+    <rect x="22" y="51" width="24" height="17" rx="3" fill="#2563EB"/>
+    <rect x="50" y="51" width="24" height="17" rx="3" fill="#2563EB"/>
+    <rect x="78" y="51" width="24" height="17" rx="3" fill="#2563EB"/>
+    <rect x="106" y="51" width="24" height="17" rx="3" fill="#2563EB"/>
+    <text x="34" y="63" text-anchor="middle" class="mono-xs" fill="#FFFFFF">c4</text>
+    <text x="62" y="63" text-anchor="middle" class="mono-xs" fill="#FFFFFF">c5</text>
+    <text x="90" y="63" text-anchor="middle" class="mono-xs" fill="#FFFFFF">c6</text>
+    <text x="118" y="63" text-anchor="middle" class="mono-xs" fill="#FFFFFF">c7</text>
+
+    <text x="22" y="83" class="mono-xs" fill="#FDE68A">A53 小核 ×4</text>
+    <rect x="22" y="87" width="24" height="17" rx="3" fill="#475569"/>
+    <rect x="50" y="87" width="24" height="17" rx="3" fill="#475569"/>
+    <rect x="78" y="87" width="24" height="17" rx="3" fill="#F59E0B" stroke="#FEF08A" stroke-width="1.4"/>
+    <rect x="106" y="87" width="24" height="17" rx="3" fill="#475569"/>
+    <text x="34" y="99" text-anchor="middle" class="mono-xs" fill="#E2E8F0">c0</text>
+    <text x="62" y="99" text-anchor="middle" class="mono-xs" fill="#E2E8F0">c1</text>
+    <text x="90" y="99" text-anchor="middle" class="mono-xs" fill="#0F172A" font-weight="700">c2</text>
+    <text x="118" y="99" text-anchor="middle" class="mono-xs" fill="#E2E8F0">c3</text>
+  </g>
+
+  <!-- IRQ Binding Line from SoC to eth0 -->
+  <path d="M 140 252 L 140 450 L 222 450" fill="none" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arr-amber)"/>
+  <rect x="54" y="328" width="150" height="48" rx="8" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2"/>
+  <text x="129" y="348" text-anchor="middle" class="sub-bold" fill="#92400E">GMAC0 单中断 IRQ</text>
+  <text x="129" y="365" text-anchor="middle" class="mono-xs" fill="#B45309">对照绑大核 c4 / 小核 c2</text>
+
+  <!-- ===== LAYER 1: iperf3 Client & br0 Bridge ===== -->
+  <g filter="url(#cardShadow)">
+    <!-- iperf3 Client -->
+    <rect x="234" y="124" width="174" height="64" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-width="1.5"/>
+    <rect x="246" y="138" width="28" height="24" rx="4" fill="#1E293B"/>
+    <text x="260" y="154" text-anchor="middle" class="mono-xs" fill="#38BDF8">&gt;_</text>
+    <text x="282" y="149" class="h-label">iperf3 客户端</text>
+    <text x="282" y="168" class="mono-xs" fill="#475569">TX: -c / RX: -c -R</text>
+
+    <!-- br0 Linux Bridge -->
+    <rect x="444" y="124" width="276" height="64" rx="10" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.8"/>
+    <g transform="translate(458, 138)">
+      <rect x="0" y="0" width="36" height="36" rx="8" fill="#4F46E5"/>
+      <path d="M 6 24 Q 18 10 30 24" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      <line x1="6" y1="24" x2="30" y2="24" stroke="#C7D2FE" stroke-width="2"/>
+      <line x1="12" y1="18" x2="12" y2="24" stroke="#FFFFFF" stroke-width="1.8"/>
+      <line x1="24" y1="18" x2="24" y2="24" stroke="#FFFFFF" stroke-width="1.8"/>
+    </g>
+    <text x="504" y="148" class="h-label" fill="#312E81">br0 LAN 软件网桥</text>
+    <rect x="504" y="157" width="128" height="20" rx="5" fill="#4F46E5"/>
+    <text x="568" y="171" text-anchor="middle" class="mono-xs" fill="#FFFFFF">192.168.10.2/24</text>
+  </g>
+  <line x1="408" y1="156" x2="441" y2="156" stroke="#2563EB" stroke-width="2.4" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+
+  <!-- ===== LAYER 2: VIRTUAL INTERFACES (eth0.100 / eth0.200 / wlan0) ===== -->
+  <!-- eth0.100 -->
+  <g filter="url(#cardShadow)">
+    <rect x="234" y="256" width="146" height="72" rx="10" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5"/>
+    <polygon points="246,268 274,268 284,278 274,288 246,288" fill="#0D9488"/>
+    <text x="262" y="282" text-anchor="middle" class="mono-xs" fill="#FFFFFF">100</text>
+    <text x="292" y="282" class="h-label" fill="#115E59">eth0.100</text>
+    <text x="246" y="306" class="sub">802.1Q WAN 口</text>
+    <text x="246" y="320" class="mono-xs" fill="#0F766E">独立路由（不进 br0）</text>
+  </g>
+
+  <!-- eth0.200 -->
+  <g filter="url(#cardShadow)">
+    <rect x="398" y="256" width="166" height="72" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.8"/>
+    <polygon points="410,268 438,268 448,278 438,288 410,288" fill="#D97706"/>
+    <text x="426" y="282" text-anchor="middle" class="mono-xs" fill="#FFFFFF">200</text>
+    <text x="456" y="282" class="h-label" fill="#92400E">eth0.200</text>
+    <text x="410" y="306" class="sub">802.1Q LAN 子接口</text>
+    <text x="410" y="320" class="mono-xs" fill="#B45309">br0 有线成员口</text>
+  </g>
+
+  <!-- wlan0 / wlan1 -->
+  <g filter="url(#cardShadow)">
+    <rect x="582" y="256" width="138" height="72" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.5"/>
+    <g transform="translate(594, 266)" fill="none" stroke="#7C3AED" stroke-linecap="round">
+      <path d="M 2 9 A 14 14 0 0 1 22 9" stroke-width="2"/>
+      <path d="M 6 13 A 9 9 0 0 1 18 13" stroke-width="2"/>
+      <circle cx="12" cy="18" r="2" fill="#7C3AED" stroke="none"/>
+    </g>
+    <text x="624" y="282" class="h-label" fill="#5B21B6">wlan0 / 1</text>
+    <text x="594" y="306" class="sub">Wi-Fi AP 接口</text>
+    <text x="594" y="320" class="mono-xs" fill="#6D28D9">br0 无线成员口</text>
+  </g>
+
+  <!-- Wires: br0 -> eth0.200 & wlan0/1 -->
+  <line x1="481" y1="190" x2="481" y2="253" stroke="#2563EB" stroke-width="2.4" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+  <line x1="646" y1="190" x2="646" y2="253" stroke="#7C3AED" stroke-width="2.2" marker-start="url(#arr-purple)" marker-end="url(#arr-purple)"/>
+
+  <!-- ===== LAYER 3: PHYSICAL GMAC0 NIC (eth0) ===== -->
+  <g filter="url(#cardShadow)">
+    <rect x="234" y="408" width="330" height="82" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+    <g transform="translate(248, 425)">
+      <rect x="0" y="0" width="48" height="48" rx="8" fill="#1E3A8A"/>
+      <path d="M 10 14 L 38 14 L 38 30 L 32 30 L 32 35 L 16 35 L 16 30 L 10 30 Z" fill="#0F172A" stroke="#60A5FA" stroke-width="1.5"/>
+      <line x1="16" y1="15" x2="16" y2="22" stroke="#FBBF24" stroke-width="1.6"/>
+      <line x1="21" y1="15" x2="21" y2="22" stroke="#FBBF24" stroke-width="1.6"/>
+      <line x1="27" y1="15" x2="27" y2="22" stroke="#FBBF24" stroke-width="1.6"/>
+      <line x1="32" y1="15" x2="32" y2="22" stroke="#FBBF24" stroke-width="1.6"/>
+      <circle cx="10" cy="8" r="2.5" fill="#22C55E"/>
+      <circle cx="38" cy="8" r="2.5" fill="#F59E0B"/>
+    </g>
+    <text x="310" y="440" class="h-label" fill="#1E3A8A">eth0（GMAC0 物理网卡）</text>
+    <text x="310" y="460" class="sub">Linux stmmac 驱动 · 固定 1Gbps 全双工</text>
+    <text x="310" y="477" class="mono-xs" fill="#1D4ED8">单口复用双 VLAN（Router-on-a-Stick）</text>
+  </g>
+
+  <!-- Wires: eth0.100 & eth0.200 -> eth0 -->
+  <line x1="307" y1="330" x2="307" y2="405" stroke="#0D9488" stroke-width="2.2" stroke-dasharray="5,3" marker-start="url(#arr-teal)" marker-end="url(#arr-teal)"/>
+  <line x1="481" y1="330" x2="481" y2="405" stroke="#2563EB" stroke-width="2.6" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+
+  <!-- ==================== EXTERNAL SWITCH CHASSIS ==================== -->
+  <g filter="url(#pcbShadow)">
+    <rect x="818" y="216" width="222" height="300" rx="14" fill="url(#switchGrad)" stroke="#475569" stroke-width="2"/>
+    <circle cx="838" cy="236" r="3.5" fill="#22C55E"/>
+    <circle cx="850" cy="236" r="3.5" fill="#38BDF8"/>
+    <text x="864" y="241" class="h-light">外部交换机 Switch</text>
+    <text x="838" y="259" class="mono-xs" fill="#94A3B8">802.1Q VLAN 端口划分</text>
+    <line x1="834" y1="269" x2="1024" y2="269" stroke="#334155" stroke-width="1"/>
+
+    <!-- WAN Port -->
+    <rect x="838" y="284" width="182" height="56" rx="8" fill="#115E59" fill-opacity="0.35" stroke="#14B8A6" stroke-width="1.4"/>
+    <text x="852" y="307" class="h-light">WAN 口</text>
+    <text x="852" y="326" class="mono-xs" fill="#5EEAD4">Access VLAN 100</text>
+    <rect x="974" y="295" width="32" height="32" rx="4" fill="#0F172A" stroke="#14B8A6" stroke-width="1.5"/>
+    <rect x="980" y="301" width="20" height="14" fill="#134E4A"/>
+    <circle cx="981" cy="321" r="2.2" fill="#22C55E"/>
+
+    <!-- LAN Ports -->
+    <rect x="838" y="356" width="182" height="72" rx="8" fill="#78350F" fill-opacity="0.35" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="852" y="378" class="h-light">LAN 下行口</text>
+    <text x="852" y="395" class="mono-xs" fill="#FDE68A">Access VLAN 200</text>
+    <g transform="translate(852, 402)">
+      <rect x="0" y="0" width="20" height="19" rx="2" fill="#0F172A" stroke="#F59E0B" stroke-width="1.4"/>
+      <circle cx="10" cy="14" r="2" fill="#22C55E"/>
+      <rect x="26" y="0" width="20" height="19" rx="2" fill="#0F172A" stroke="#64748B" stroke-width="1"/>
+      <rect x="52" y="0" width="20" height="19" rx="2" fill="#0F172A" stroke="#64748B" stroke-width="1"/>
+      <rect x="78" y="0" width="20" height="19" rx="2" fill="#0F172A" stroke="#64748B" stroke-width="1"/>
+      <text x="108" y="13" class="mono-xs" fill="#FDE68A">Port 1~4</text>
+    </g>
+
+    <!-- Trunk Port -->
+    <rect x="838" y="444" width="182" height="56" rx="8" fill="#1E3A8A" fill-opacity="0.45" stroke="#60A5FA" stroke-width="1.6"/>
+    <rect x="850" y="456" width="30" height="32" rx="4" fill="#0F172A" stroke="#60A5FA" stroke-width="1.5"/>
+    <rect x="855" y="462" width="20" height="14" fill="#1D4ED8"/>
+    <circle cx="858" cy="482" r="2.2" fill="#22C55E"/>
+    <text x="890" y="469" class="h-light">Trunk 口</text>
+    <text x="890" y="487" class="mono-xs" fill="#93C5FD">Tag 100 + Tag 200</text>
+
+    <!-- Switch Internal VLAN Links -->
+    <line x1="914" y1="444" x2="914" y2="428" stroke="#F59E0B" stroke-width="2" marker-end="url(#arr-amber)"/>
+    <path d="M 830 472 L 826 472 L 826 312 L 836 312" fill="none" stroke="#14B8A6" stroke-width="1.8" stroke-dasharray="3,3" marker-end="url(#arr-teal)"/>
+  </g>
+
+  <!-- RGMII Trunk Cable -->
+  <line x1="566" y1="450" x2="815" y2="450" stroke="#2563EB" stroke-width="3.6" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+  <rect x="606" y="431" width="174" height="36" rx="18" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.3"/>
+  <text x="693" y="447" text-anchor="middle" class="pill" fill="#1E3A8A">RGMII 1Gbps Trunk</text>
+  <text x="693" y="461" text-anchor="middle" class="mono-xs" fill="#1D4ED8">Tag 100 + Tag 200</text>
+
+  <!-- ==================== FAR RIGHT: EXTERNAL DEVICES ==================== -->
+  <!-- 1. Wi-Fi Clients -->
+  <g filter="url(#cardShadow)">
+    <rect x="1104" y="74" width="188" height="122" rx="12" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.5"/>
+    <g transform="translate(1150, 88)">
+      <rect x="0" y="8" width="50" height="32" rx="4" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+      <rect x="6" y="13" width="38" height="21" rx="2" fill="#FFFFFF"/>
+      <path d="M -6 42 L 56 42 L 52 47 L -2 47 Z" fill="#7C3AED"/>
+      <rect x="64" y="14" width="22" height="34" rx="4" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+      <rect x="68" y="19" width="14" height="21" rx="1" fill="#FFFFFF"/>
+      <circle cx="75" cy="44" r="1.5" fill="#6D28D9"/>
+      <path d="M 36 4 A 10 10 0 0 1 50 4" fill="none" stroke="#8B5CF6" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="1198" y="160" text-anchor="middle" class="h-label" fill="#5B21B6">无线终端</text>
+    <text x="1198" y="179" text-anchor="middle" class="mono-xs" fill="#6D28D9">192.168.10.x (同处 br0)</text>
+  </g>
+  <path d="M 722 292 L 776 292 L 776 135 L 1101 135" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-dasharray="5,4" marker-start="url(#arr-purple)" marker-end="url(#arr-purple)"/>
+  <rect x="886" y="121" width="96" height="26" rx="13" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1"/>
+  <text x="934" y="138" text-anchor="middle" class="pill" fill="#6D28D9">无线空口 RF</text>
+
+  <!-- 2. Upstream Router -->
+  <g filter="url(#cardShadow)">
+    <rect x="1104" y="230" width="188" height="122" rx="12" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5"/>
+    <g transform="translate(1152, 244)">
+      <path d="M 18 30 C 8 30 4 22 10 16 C 10 6 26 2 34 10 C 44 4 60 10 58 20 C 66 22 64 32 54 32 Z" fill="#CCFBF1" stroke="#0D9488" stroke-width="2"/>
+      <line x1="22" y1="34" x2="18" y2="24" stroke="#0F766E" stroke-width="2" stroke-linecap="round"/>
+      <line x1="50" y1="34" x2="54" y2="24" stroke="#0F766E" stroke-width="2" stroke-linecap="round"/>
+      <rect x="12" y="34" width="48" height="15" rx="4" fill="#0F766E"/>
+      <circle cx="22" cy="41.5" r="2" fill="#5EEAD4"/>
+      <circle cx="31" cy="41.5" r="2" fill="#5EEAD4"/>
+      <circle cx="40" cy="41.5" r="2" fill="#FDE047"/>
+    </g>
+    <text x="1198" y="317" text-anchor="middle" class="h-label" fill="#115E59">上联路由器 / 外网</text>
+    <text x="1198" y="336" text-anchor="middle" class="mono-xs" fill="#0F766E">WAN · VLAN 100</text>
+  </g>
+  <line x1="1042" y1="312" x2="1101" y2="312" stroke="#0D9488" stroke-width="2.2" stroke-dasharray="5,3" marker-start="url(#arr-teal)" marker-end="url(#arr-teal)"/>
+
+  <!-- 3. Test PC -->
+  <g filter="url(#cardShadow)">
+    <rect x="1104" y="380" width="188" height="136" rx="12" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
+    <g transform="translate(1152, 392)">
+      <rect x="8" y="4" width="66" height="44" rx="5" fill="#1E293B" stroke="#475569" stroke-width="1.8"/>
+      <rect x="13" y="9" width="56" height="32" rx="2" fill="#0F172A"/>
+      <text x="17" y="20" class="mono-xs" fill="#38BDF8">iperf3 -s</text>
+      <polyline points="18,36 28,33 38,34 48,27 63,25" fill="none" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round"/>
+      <rect x="36" y="48" width="10" height="8" fill="#64748B"/>
+      <rect x="24" y="55" width="34" height="4" rx="2" fill="#475569"/>
+    </g>
+    <text x="1198" y="474" text-anchor="middle" class="h-label" fill="#92400E">测试 PC（服务端）</text>
+    <text x="1198" y="492" text-anchor="middle" class="mono-xs" fill="#B45309">192.168.10.100</text>
+    <text x="1198" y="506" text-anchor="middle" class="mono-xs" fill="#64748B">接 Switch LAN 口 (VLAN 200)</text>
+  </g>
+  <path d="M 1043 392 L 1072 392 L 1072 448 L 1101 448" fill="none" stroke="#D97706" stroke-width="2.6" marker-start="url(#arr-amber)" marker-end="url(#arr-amber)"/>
+
+  <!-- ==================== BOTTOM TEST FLOW SUMMARY BAR ==================== -->
+  <g filter="url(#cardShadow)">
+    <rect x="28" y="536" width="1264" height="76" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+    <!-- TX Flow -->
+    <rect x="44" y="549" width="606" height="50" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+    <rect x="56" y="561" width="66" height="26" rx="6" fill="#2563EB"/>
+    <text x="89" y="578" text-anchor="middle" class="pill" fill="#FFFFFF">TX 发包</text>
+    <text x="134" y="570" class="mono" fill="#1E3A8A" font-weight="700">iperf3 -c 192.168.10.100</text>
+    <text x="134" y="588" class="sub">路径：板端 iperf3 → br0 → eth0.200 → eth0 → Switch → PC</text>
+
+    <!-- RX Flow -->
+    <rect x="670" y="549" width="606" height="50" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.2"/>
+    <rect x="682" y="561" width="66" height="26" rx="6" fill="#0D9488"/>
+    <text x="715" y="578" text-anchor="middle" class="pill" fill="#FFFFFF">RX 收包</text>
+    <text x="760" y="570" class="mono" fill="#115E59" font-weight="700">iperf3 -c 192.168.10.100 -R</text>
+    <text x="760" y="588" class="sub">路径：PC → Switch → eth0 → eth0.200 → br0 → 板端 iperf3</text>
+  </g>
+</svg>
