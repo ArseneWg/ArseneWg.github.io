@@ -24,5 +24,5 @@ features:
 
 ## 最新文章
 
-- **[RK3576 + Linux 6.1 千兆发包受限于 700Mbps 排查：`stmmac` 缺失 `vlan_features` 导致 VLAN/Bridge TSO 级联失效](/posts/rk3576-stmmac-vlan-tso-700mbps)**
-  从“小核 700Mbps / 大核 900Mbps”的误判出发，通过标准开发板基线对照、多流并发测试与逐层卸载排查，定位 Linux 6.1 `stmmac` 缺失 `vlan_features` 及 DWMAC 5.10a 硬件 VLAN TSO 限制并完成修复。
+- **[RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记](/posts/rk3576-stmmac-vlan-tso-700mbps)**
+  同一块 RK3576，网卡中断绑到 A53 小核时收包 900Mbps、发包却停在 700Mbps。从干净基线对照到逐层排查 VLAN 与网桥卸载，一步步追进 Linux 6.1 `stmmac` 源码与 DWMAC 5.10a 硬件约束。

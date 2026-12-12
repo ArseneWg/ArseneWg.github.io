@@ -40,7 +40,7 @@ export default defineConfig({
           items: [
             { text: '文章目录', link: '/posts/' },
             {
-              text: 'RK3576 stmmac VLAN/Bridge TSO 级联失效排查',
+              text: 'RK3576 小核跑不满千兆？一次收发不对称的网络排查',
               link: '/posts/rk3576-stmmac-vlan-tso-700mbps',
             },
           ],
