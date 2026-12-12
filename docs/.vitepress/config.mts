@@ -40,7 +40,7 @@ export default defineConfig({
           items: [
             { text: '文章目录', link: '/posts/' },
             {
-              text: 'RK3576 小核千兆卡 700M 破案：stmmac VLAN TSO 断链复盘',
+              text: 'RK3576 stmmac VLAN/Bridge TSO 级联失效排查',
               link: '/posts/rk3576-stmmac-vlan-tso-700mbps',
             },
           ],
