@@ -24,5 +24,8 @@ features:
 
 ## 最新文章
 
+- **[零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载](/posts/linux-networking-basics-illustrated)**
+  面向零网络基础读者的图文入门篇，用生活化比喻与 3 张原创示意图一次性讲透网卡、MTU、LAN/WAN、802.1Q VLAN（打 Tag/Trunk/Access）、Linux 网桥（`br0`）、DMA/中断以及 Checksum/SG/TSO/GSO/GRO 硬件卸载。
+
 - **[RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记](/posts/rk3576-stmmac-vlan-tso-700mbps)**
   同一块 RK3576，网卡中断绑到 A53 小核时收包 900Mbps、发包却停在 700Mbps。从干净基线对照到逐层排查 VLAN 与网桥卸载，一步步追进 Linux 6.1 `stmmac` 源码与 DWMAC 5.10a 硬件约束。

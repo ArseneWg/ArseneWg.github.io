@@ -9,6 +9,10 @@ description: 从“绑小核收包 900Mbps、发包只有 700Mbps”的反直觉
 
 初看之下，这很像小核算力不足导致的瓶颈；但顺着“收发不对称”这个破绽往下查，最终却指向了 Linux 虚拟网络栈里一条极易被忽略的卸载失效链。如果你也在嵌入式 Linux 上使用 VLAN、网桥或网关架构，接下来的排查过程或许能帮你少走弯路。
 
+::: tip 零基础导读
+如果对文中提到的 **LAN / WAN、VLAN 打 Tag、Trunk / Access、Linux 网桥（`br0`）、软中断、SG / TSO / GSO / GRO 硬件卸载** 还不熟悉，建议先阅读配套图解入门篇：[《零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载》](/posts/linux-networking-basics-illustrated)，再回到这篇实战排查会更轻松。
+:::
+
 ## 硬件拓扑与测试流程
 
 在开始排查前，先交待清楚这套设备的软硬件环境与复现步骤，方便后续对照每一层的数据流向。

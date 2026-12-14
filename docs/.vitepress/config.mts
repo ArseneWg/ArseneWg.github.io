@@ -36,9 +36,23 @@ export default defineConfig({
     sidebar: {
       '/posts/': [
         {
+          text: '文章总览',
+          items: [
+            { text: '全部文章目录', link: '/posts/' },
+          ],
+        },
+        {
+          text: '基础知识图解',
+          items: [
+            {
+              text: '零基础图解 Linux 网络核心概念',
+              link: '/posts/linux-networking-basics-illustrated',
+            },
+          ],
+        },
+        {
           text: '网络与驱动排错实战',
           items: [
-            { text: '文章目录', link: '/posts/' },
             {
               text: 'RK3576 小核跑不满千兆？一次收发不对称的网络排查',
               link: '/posts/rk3576-stmmac-vlan-tso-700mbps',

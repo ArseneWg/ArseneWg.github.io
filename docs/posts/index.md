@@ -1,8 +1,14 @@
 # 技术文章目录
 
-汇总嵌入式 Linux 内核、网络协议栈与驱动调试的实战排查记录。
+汇总嵌入式 Linux 内核、网络协议栈基础图解与驱动调试的实战排查记录。
 
-## 网络协议栈与驱动
+## 基础知识图解
+
+| 发布日期 | 文章标题 | 关键词 |
+| --- | --- | --- |
+| 2026-12-14 | [零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载](/posts/linux-networking-basics-illustrated) | `LAN/WAN`、`802.1Q VLAN`、`Linux Bridge`、`DMA/IRQ`、`SG`、`TSO/GSO/GRO` |
+
+## 网络协议栈与驱动实战
 
 | 发布日期 | 文章标题 | 关键词 |
 | --- | --- | --- |

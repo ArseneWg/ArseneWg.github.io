@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="540" viewBox="0 0 1280 540">
+  <defs>
+    <style>
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .sec-title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .h-label { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #0F172A; }
+      .h-light { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; fill: #475569; }
+      .sub-bold { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 11px; fill: #1E293B; }
+      .mono-xs { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; }
+      .pill { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 10.5px; font-weight: 700; }
+    </style>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="540" fill="#F8FAFC"/>
+  <text x="28" y="40" class="title">图解 Linux 网桥（br0）：内核里的“虚拟交换机”如何连通有线与无线？</text>
+
+  <!-- ==================== LEFT: LINUX KERNEL BOX ==================== -->
+  <g filter="url(#cardShadow)">
+    <rect x="28" y="64" width="846" height="448" rx="16" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8"/>
+    <rect x="28" y="64" width="846" height="32" rx="16" fill="#0F172A"/>
+    <rect x="28" y="84" width="846" height="12" fill="#0F172A"/>
+    <text x="48" y="85" class="h-light">Linux 内核网络栈（二层桥接 vs 三层路由）</text>
+  </g>
+
+  <!-- L3 Router Layer (Top inside kernel) -->
+  <g filter="url(#cardShadow)">
+    <rect x="56" y="114" width="790" height="72" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.6"/>
+    <rect x="74" y="130" width="96" height="40" rx="8" fill="#0D9488"/>
+    <text x="122" y="148" text-anchor="middle" class="pill" fill="#FFFFFF">三层 L3</text>
+    <text x="122" y="163" text-anchor="middle" class="mono-xs" fill="#CCFBF1">IP 路由 / NAT</text>
+    <text x="188" y="144" class="h-label" fill="#115E59">路由器功能（按 IP 地址跨网段转发）</text>
+    <text x="188" y="166" class="sub">内网设备（192.168.10.x）访问互联网时，经由 br0 网关上送此处，再转发给 WAN 口（eth0.100）</text>
+  </g>
+
+  <!-- WAN Interface (Left, Independent from br0) -->
+  <g filter="url(#cardShadow)">
+    <rect x="56" y="246" width="184" height="106" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.6"/>
+    <polygon points="72,262 100,262 110,272 100,282 72,282" fill="#0D9488"/>
+    <text x="88" y="276" text-anchor="middle" class="mono-xs" fill="#FFFFFF">100</text>
+    <text x="118" y="276" class="h-label" fill="#115E59">eth0.100</text>
+    <text x="72" y="304" class="sub-bold" fill="#0F766E">WAN 外网接口</text>
+    <text x="72" y="324" class="mono-xs" fill="#475569">不加入 br0</text>
+    <text x="72" y="340" class="mono-xs" fill="#475569">独立连接运营商/外网</text>
+  </g>
+  <line x1="148" y1="189" x2="148" y2="243" stroke="#0D9488" stroke-width="2.4" stroke-dasharray="5,3" marker-start="url(#arr-teal)" marker-end="url(#arr-teal)"/>
+
+  <!-- L2 Bridge Chassis (br0) -->
+  <g filter="url(#cardShadow)">
+    <rect x="276" y="232" width="570" height="256" rx="14" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2"/>
+    <!-- Bridge Header Bar -->
+    <g transform="translate(296, 248)">
+      <rect x="0" y="0" width="42" height="42" rx="9" fill="#4F46E5"/>
+      <path d="M 7 28 Q 21 12 35 28" fill="none" stroke="#FFFFFF" stroke-width="2.6"/>
+      <line x1="7" y1="28" x2="35" y2="28" stroke="#C7D2FE" stroke-width="2"/>
+      <line x1="14" y1="21" x2="14" y2="28" stroke="#FFFFFF" stroke-width="2"/>
+      <line x1="28" y1="21" x2="28" y2="28" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <text x="352" y="266" class="sec-title" fill="#312E81">br0 软件网桥（二层 L2 · 虚拟交换机）</text>
+    <text x="352" y="286" class="sub">把不同介质接口拼成同一个局域网，统一持有网关 IP</text>
+    <rect x="692" y="253" width="136" height="26" rx="6" fill="#4F46E5"/>
+    <text x="760" y="270" text-anchor="middle" class="mono-xs" fill="#FFFFFF">192.168.10.2/24</text>
+
+    <!-- FDB Lookup Notebook inside Bridge -->
+    <rect x="296" y="304" width="532" height="62" rx="9" fill="#FFFFFF" stroke="#818CF8" stroke-width="1.3"/>
+    <rect x="308" y="315" width="98" height="40" rx="6" fill="#E0E7FF"/>
+    <text x="357" y="333" text-anchor="middle" class="sub-bold" fill="#3730A3">FDB 转发表</text>
+    <text x="357" y="348" text-anchor="middle" class="mono-xs" fill="#4F46E5">查 MAC 找出口</text>
+
+    <text x="424" y="330" class="mono" fill="#1E3A8A">MAC_PC    →  eth0.200  (有线 LAN 口)</text>
+    <text x="424" y="352" class="mono" fill="#5B21B6">MAC_Phone →  wlan0     (Wi-Fi AP 口)</text>
+    <rect x="706" y="317" width="110" height="36" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1"/>
+    <text x="761" y="333" text-anchor="middle" class="pill" fill="#92400E">不认识就泛洪</text>
+    <text x="761" y="347" text-anchor="middle" class="mono-xs" fill="#B45309">收到回包即学习</text>
+
+    <!-- Bridge Member Ports -->
+    <rect x="296" y="388" width="246" height="82" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+    <polygon points="310,402 338,402 348,412 338,422 310,422" fill="#2563EB"/>
+    <text x="326" y="416" text-anchor="middle" class="mono-xs" fill="#FFFFFF">200</text>
+    <text x="356" y="416" class="h-label" fill="#1E3A8A">eth0.200（成员口）</text>
+    <text x="310" y="440" class="sub">有线 LAN 侧入口</text>
+    <text x="310" y="458" class="mono-xs" fill="#1D4ED8">无独立 IP · 归属 br0 管理</text>
+
+    <rect x="582" y="388" width="246" height="82" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
+    <g transform="translate(596, 398)" fill="none" stroke="#7C3AED" stroke-linecap="round">
+      <path d="M 2 9 A 14 14 0 0 1 22 9" stroke-width="2"/>
+      <path d="M 6 13 A 9 9 0 0 1 18 13" stroke-width="2"/>
+      <circle cx="12" cy="18" r="2" fill="#7C3AED" stroke="none"/>
+    </g>
+    <text x="628" y="416" class="h-label" fill="#5B21B6">wlan0 / wlan1（成员口）</text>
+    <text x="596" y="440" class="sub">无线 Wi-Fi AP 入口</text>
+    <text x="596" y="458" class="mono-xs" fill="#6D28D9">无独立 IP · 归属 br0 管理</text>
+
+    <!-- Direct L2 Bridge Forwarding Arc between eth0.200 and wlan0 -->
+    <path d="M 544 429 L 579 429" fill="none" stroke="#4F46E5" stroke-width="2.4" marker-start="url(#arr-indigo)" marker-end="url(#arr-indigo)"/>
+  </g>
+  <!-- L3 <-> br0 wire -->
+  <line x1="560" y1="189" x2="560" y2="229" stroke="#4F46E5" stroke-width="2.6" marker-start="url(#arr-indigo)" marker-end="url(#arr-indigo)"/>
+  <rect x="572" y="198" width="136" height="22" rx="11" fill="#E0E7FF"/>
+  <text x="640" y="213" text-anchor="middle" class="pill" fill="#3730A3">跨网段才上送三层</text>
+
+  <!-- ==================== RIGHT: LAN DEVICES TALKING THROUGH br0 ==================== -->
+  <!-- Wired PC -->
+  <g filter="url(#cardShadow)">
+    <rect x="942" y="96" width="310" height="176" rx="14" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8"/>
+    <g transform="translate(966, 126)">
+      <rect x="4" y="2" width="66" height="44" rx="5" fill="#1E293B" stroke="#475569" stroke-width="1.8"/>
+      <rect x="9" y="7" width="56" height="32" rx="2" fill="#0F172A"/>
+      <text x="37" y="27" text-anchor="middle" class="mono-xs" fill="#60A5FA">Wired PC</text>
+      <rect x="32" y="46" width="10" height="8" fill="#64748B"/>
+      <rect x="20" y="53" width="34" height="4" rx="2" fill="#475569"/>
+    </g>
+    <text x="1054" y="144" class="h-label" fill="#1E3A8A">有线台式机</text>
+    <text x="1054" y="166" class="mono" fill="#1D4ED8">192.168.10.100</text>
+    <text x="1054" y="186" class="mono-xs" fill="#64748B">MAC: MAC_PC</text>
+    <rect x="966" y="216" width="262" height="36" rx="8" fill="#EFF6FF"/>
+    <text x="1097" y="238" text-anchor="middle" class="sub-bold" fill="#1E40AF">手机 ↔ 台式机互访直接走 br0 二层转发</text>
+  </g>
+
+  <!-- Wi-Fi Phone & Laptop -->
+  <g filter="url(#cardShadow)">
+    <rect x="942" y="316" width="310" height="176" rx="14" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8"/>
+    <g transform="translate(966, 344)">
+      <rect x="0" y="8" width="46" height="30" rx="4" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+      <rect x="5" y="13" width="36" height="20" rx="2" fill="#FFFFFF"/>
+      <path d="M -5 40 L 51 40 L 48 45 L -2 45 Z" fill="#7C3AED"/>
+      <rect x="56" y="14" width="20" height="32" rx="4" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+      <rect x="60" y="19" width="12" height="19" rx="1" fill="#FFFFFF"/>
+      <circle cx="66" cy="42" r="1.5" fill="#6D28D9"/>
+    </g>
+    <text x="1058" y="362" class="h-label" fill="#5B21B6">无线手机 / 笔记本</text>
+    <text x="1058" y="384" class="mono" fill="#6D28D9">192.168.10.101</text>
+    <text x="1058" y="404" class="mono-xs" fill="#64748B">MAC: MAC_Phone</text>
+    <rect x="966" y="434" width="262" height="36" rx="8" fill="#F5F3FF"/>
+    <text x="1097" y="456" text-anchor="middle" class="sub-bold" fill="#5B21B6">与有线同处 192.168.10.0/24 同一网段</text>
+  </g>
+
+  <!-- Connections from kernel ports to external devices -->
+  <path d="M 876 340 L 908 340 L 908 184 L 939 184" fill="none" stroke="#2563EB" stroke-width="2.6" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+  <rect x="880" y="246" width="56" height="22" rx="11" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1"/>
+  <text x="908" y="261" text-anchor="middle" class="mono-xs" fill="#1E40AF">有线</text>
+  <path d="M 876 429 L 939 429" fill="none" stroke="#7C3AED" stroke-width="2.6" stroke-dasharray="5,4" marker-start="url(#arr-purple)" marker-end="url(#arr-purple)"/>
+  <rect x="880" y="396" width="56" height="22" rx="11" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1"/>
+  <text x="908" y="411" text-anchor="middle" class="mono-xs" fill="#6D28D9">Wi-Fi</text>
+
+  <!-- Clean Caption Note on Left Bottom -->
+  <rect x="56" y="386" width="184" height="102" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="70" y="410" class="sub-bold" fill="#0F172A">一句话分清两层</text>
+  <text x="70" y="434" class="sub">• 网桥（L2）：看 MAC，</text>
+  <text x="70" y="452" class="sub">  连通同一局域网内部</text>
+  <text x="70" y="474" class="sub">• 路由（L3）：看 IP，跨网段</text>
+</svg>
