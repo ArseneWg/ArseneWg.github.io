@@ -277,7 +277,7 @@
     <rect x="378" y="450" width="224" height="26" rx="13" fill="#DC2626"/>
     <circle cx="393" cy="463" r="8" fill="#FFFFFF"/>
     <text x="393" y="467" text-anchor="middle" class="pill" fill="#DC2626">!</text>
-    <text x="498" y="467" text-anchor="middle" class="pill" fill="#FFFFFF">断点：vlan_features = 0</text>
+    <text x="498" y="467" text-anchor="middle" class="pill" fill="#FFFFFF">断点：vlan_features 未配置</text>
   </g>
 
   <!-- ==================== EXTERNAL SWITCH CHASSIS ==================== -->
@@ -409,7 +409,7 @@
 
     <!-- LEFT: BEFORE PATCH (Tiny 1.5KB Fragments Visual) -->
     <rect x="44" y="654" width="620" height="130" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.3"/>
-    <text x="62" y="678" class="h-label" fill="#991B1B">补丁前：vlan_features = 0（软件逐包切分 + 软件校验和）</text>
+    <text x="62" y="678" class="h-label" fill="#991B1B">补丁前：vlan_features 未配置（软件逐包切分 + 软件校验和）</text>
 
     <!-- Visual Row of Many Tiny Red 1.5KB Packet Blocks -->
     <g transform="translate(62, 692)">
@@ -420,7 +420,7 @@
       <rect x="148" y="0" width="32" height="28" rx="4" fill="#EF4444"/><text x="164" y="18" text-anchor="middle" class="mono-xs" fill="#FFFFFF">1.5K</text>
       <rect x="185" y="0" width="32" height="28" rx="4" fill="#EF4444"/><text x="201" y="18" text-anchor="middle" class="mono-xs" fill="#FFFFFF">1.5K</text>
       <rect x="222" y="0" width="32" height="28" rx="4" fill="#F87171"/><text x="238" y="18" text-anchor="middle" class="mono-xs" fill="#FFFFFF">...</text>
-      <text x="266" y="19" class="sub-bold" fill="#B91C1C">≈ 70,000 包/s 穿 br0</text>
+      <text x="266" y="19" class="sub-bold" fill="#B91C1C">≈ 58,000 包/s (@706M 穿 br0)</text>
     </g>
 
     <!-- Result Badges (Before) -->
@@ -446,7 +446,7 @@
       <text x="210" y="18" text-anchor="middle" class="mono-xs" fill="#854D0E" font-weight="700">V200</text>
       <text x="296" y="18" text-anchor="middle" class="pill" fill="#FFFFFF">64KB 硬件 TSO</text>
 
-      <text x="370" y="19" class="sub-bold" fill="#15803D">≈ 1,800 包/s (降 40×)</text>
+      <text x="370" y="19" class="sub-bold" fill="#15803D">≈ 1,800 次/s (降 40×)</text>
     </g>
 
     <!-- Result Badges (After) -->
