@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="540" viewBox="0 0 1280 540">
+  <defs>
+    <style>
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 12.5px; fill: #475569; }
+      .h-label { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .h-light { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; fill: #475569; }
+      .sub-bold { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 11px; }
+      .mono-xs { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; }
+      .pill { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11px; font-weight: 700; }
+    </style>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D97706"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#16A34A"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1280" height="540" fill="#F8FAFC"/>
+  <text x="32" y="40" class="title">RV1103B SD 卡写后忙检测硬件拓扑与两种轮询路径</text>
+  <text x="32" y="62" class="subtitle">Linux 5.10.240 · 单核 Cortex-A7 · dw_mmc 控制器 · SDXC 3.3V High Speed (49.5 MHz, 4-bit)</text>
+
+  <!-- ==================== LEFT: PCB BOARD + RV1103B SoC ==================== -->
+  <g filter="url(#shadow)">
+    <!-- Green-tinted PCB silhouette -->
+    <rect x="32" y="88" width="540" height="416" rx="18" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+    <!-- PCB mounting holes -->
+    <circle cx="52" cy="108" r="6" fill="#F8FAFC" stroke="#059669" stroke-width="2"/>
+    <circle cx="552" cy="108" r="6" fill="#F8FAFC" stroke="#059669" stroke-width="2"/>
+    <circle cx="52" cy="484" r="6" fill="#F8FAFC" stroke="#059669" stroke-width="2"/>
+    <circle cx="552" cy="484" r="6" fill="#F8FAFC" stroke="#059669" stroke-width="2"/>
+    <text x="72" y="114" class="h-label" fill="#065F46">RV1103B IPC 主板（Linux 5.10.240）</text>
+    <rect x="392" y="96" width="142" height="24" rx="12" fill="#D1FAE5"/>
+    <text x="463" y="112" text-anchor="middle" class="pill" fill="#065F46">Single-Core A7</text>
+
+    <!-- Software Layer Card: MMC Block Layer -->
+    <rect x="56" y="138" width="492" height="172" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="56" y="138" width="492" height="32" rx="12" fill="#1E293B"/>
+    <rect x="56" y="156" width="492" height="14" fill="#1E293B"/>
+    <text x="74" y="159" class="h-light">Linux MMC 核心层 · drivers/mmc/core/block.c</text>
+    <text x="534" y="159" text-anchor="end" class="mono-xs" fill="#93C5FD">card_busy_detect()</text>
+
+    <!-- Path A Box (DAT0 Hardware IO) -->
+    <rect x="74" y="184" width="218" height="110" rx="10" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8"/>
+    <rect x="86" y="194" width="76" height="20" rx="10" fill="#16A34A"/>
+    <text x="124" y="208" text-anchor="middle" class="pill" fill="#FFFFFF">路径 A</text>
+    <text x="172" y="208" class="sub-bold" fill="#166534">SDK 原厂方案</text>
+    <text x="86" y="232" class="mono" fill="#0F172A" font-weight="700">ops-&gt;card_busy()</text>
+    <text x="86" y="252" class="sub" fill="#334155">轮询寄存器 STATUS[9]</text>
+    <text x="86" y="272" class="mono-xs" fill="#15803D">忙时 usleep_range(100,150)</text>
+
+    <!-- Path B Box (CMD13 Polling) -->
+    <rect x="312" y="184" width="218" height="110" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.8"/>
+    <rect x="324" y="194" width="76" height="20" rx="10" fill="#D97706"/>
+    <text x="362" y="208" text-anchor="middle" class="pill" fill="#FFFFFF">路径 B</text>
+    <text x="410" y="208" class="sub-bold" fill="#92400E">CMD13 轮询方案</text>
+    <text x="324" y="232" class="mono" fill="#0F172A" font-weight="700">__mmc_send_status()</text>
+    <text x="324" y="252" class="sub" fill="#334155">经 SDCMD 发送 CMD13</text>
+    <text x="324" y="272" class="mono-xs" fill="#B45309">校验 mmc_ready_for_data()</text>
+
+    <!-- SoC Silicon Package: RV1103B + dw_mmc -->
+    <rect x="56" y="332" width="492" height="148" rx="12" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+    <!-- IC Package Pins on right edge (aligned with 4 SD bus wires) -->
+    <rect x="548" y="372" width="12" height="8" rx="2" fill="#94A3B8"/>
+    <rect x="548" y="402" width="12" height="8" rx="2" fill="#94A3B8"/>
+    <rect x="548" y="432" width="12" height="8" rx="2" fill="#94A3B8"/>
+    <rect x="548" y="460" width="12" height="8" rx="2" fill="#94A3B8"/>
+    <text x="76" y="358" class="h-light" fill="#F8FAFC">RV1103B SoC 芯片封装</text>
+
+    <!-- Cortex-A7 Core Block -->
+    <rect x="76" y="374" width="146" height="86" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1.4"/>
+    <text x="149" y="398" text-anchor="middle" class="h-light" fill="#38BDF8">ARM Cortex-A7</text>
+    <text x="149" y="420" text-anchor="middle" class="mono-xs" fill="#CBD5E1">单核 cpu0 (HZ=1000)</text>
+    <text x="149" y="440" text-anchor="middle" class="mono-xs" fill="#94A3B8">运行内核驱动 + 音视频</text>
+
+    <!-- dw_mmc IP Block -->
+    <rect x="244" y="374" width="286" height="86" rx="8" fill="#1E3A8A" stroke="#3B82F6" stroke-width="1.6"/>
+    <text x="262" y="398" class="h-light">DesignWare MMC (20d20000.mmc)</text>
+    <text x="262" y="420" class="mono-xs" fill="#DBEAFE">STATUS[9]: DATA_BUSY (直映 DAT0 电平)</text>
+    <text x="262" y="440" class="mono-xs" fill="#93C5FD">CLKENA: LOW_PWR 自动停钟 · 含 CMD23 能力</text>
+
+    <!-- Arrows from Paths to dw_mmc -->
+    <path d="M 183 294 L 183 314 L 320 314 L 320 370" fill="none" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+    <path d="M 421 294 L 421 370" fill="none" stroke="#D97706" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+  </g>
+
+  <!-- ==================== CENTER: 4-BIT SD PHYSICAL BUS ==================== -->
+  <g>
+    <rect x="598" y="330" width="276" height="152" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+    <text x="736" y="352" text-anchor="middle" class="sub-bold" fill="#334155">SD 物理总线（3.3V High Speed）</text>
+
+    <!-- Line 1: SDCLK -->
+    <line x1="560" y1="376" x2="904" y2="376" stroke="#2563EB" stroke-width="2.4" marker-end="url(#arr-blue)"/>
+    <rect x="626" y="365" width="220" height="20" rx="6" fill="#EFF6FF"/>
+    <text x="736" y="379" text-anchor="middle" class="mono-xs" fill="#1D4ED8" font-weight="700">SDCLK · 49.5 MHz（空闲停钟）</text>
+
+    <!-- Line 2: SDCMD -->
+    <line x1="560" y1="406" x2="904" y2="406" stroke="#D97706" stroke-width="2.4" marker-end="url(#arr-amber)"/>
+    <rect x="622" y="395" width="228" height="20" rx="6" fill="#FFFBEB"/>
+    <text x="736" y="409" text-anchor="middle" class="mono-xs" fill="#B45309" font-weight="700">SDCMD · 命令 / R1 响应 (CMD13)</text>
+
+    <!-- Line 3: DAT0 (BUSY) -->
+    <line x1="908" y1="436" x2="564" y2="436" stroke="#16A34A" stroke-width="2.6" marker-end="url(#arr-green)"/>
+    <rect x="622" y="425" width="228" height="20" rx="6" fill="#DCFCE7"/>
+    <text x="736" y="439" text-anchor="middle" class="mono-xs" fill="#166534" font-weight="700">DAT0 · 编程期拉低表示 BUSY</text>
+
+    <!-- Line 4: DAT1~DAT3 -->
+    <line x1="560" y1="464" x2="904" y2="464" stroke="#64748B" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arr-slate)"/>
+    <rect x="668" y="453" width="136" height="20" rx="6" fill="#F1F5F9"/>
+    <text x="736" y="467" text-anchor="middle" class="mono-xs" fill="#475569">DAT[1:3] · 4-bit 数据</text>
+
+    <!-- Oscilloscope Probe Callout Above Bus -->
+    <g filter="url(#shadow)">
+      <rect x="614" y="138" width="244" height="148" rx="12" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.6"/>
+      <rect x="614" y="138" width="244" height="30" rx="12" fill="#4F46E5"/>
+      <rect x="614" y="154" width="244" height="14" fill="#4F46E5"/>
+      <text x="736" y="158" text-anchor="middle" class="h-light">现场观测点（示波器 + 内核打点）</text>
+      <!-- Mini scope screen -->
+      <rect x="632" y="180" width="208" height="58" rx="6" fill="#0F172A"/>
+      <!-- Yellow CLK burst -->
+      <path d="M 642 202 L 664 202 L 664 191 L 672 191 L 672 202 L 680 202 L 680 191 L 688 191 L 688 202 L 696 202 L 696 191 L 704 191 L 704 202 L 712 202 L 712 191 L 720 191 L 720 202 L 728 202 L 728 191 L 736 191 L 736 202 L 784 202" fill="none" stroke="#FACC15" stroke-width="1.6"/>
+      <text x="832" y="200" text-anchor="end" class="mono-xs" fill="#FACC15">C1 CLK</text>
+      <!-- Green CMD frame -->
+      <path d="M 642 226 L 668 226 L 670 216 L 708 216 L 710 226 L 730 226 L 732 216 L 774 216 L 776 226 L 784 226" fill="none" stroke="#4ADE80" stroke-width="1.6"/>
+      <text x="832" y="224" text-anchor="end" class="mono-xs" fill="#4ADE80">C2 CMD</text>
+      <text x="736" y="256" text-anchor="middle" class="sub" fill="#334155">抓取 CMD13 响应帧：0x900 vs 0xf00</text>
+      <text x="736" y="274" text-anchor="middle" class="mono-xs" fill="#4F46E5">ktime_us_delta 统计每次写后忙耗时</text>
+      <!-- Probe connector dashed line -->
+      <line x1="736" y1="286" x2="736" y2="330" stroke="#6366F1" stroke-width="1.8" stroke-dasharray="4,3"/>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT: MICROSD CARD SILHOUETTE ==================== -->
+  <g filter="url(#shadow)">
+    <!-- MicroSD Outer Notched Card Body -->
+    <path d="M 910 108 L 1226 108 Q 1244 108 1244 126 L 1244 486 Q 1244 504 1226 504 L 930 504 Q 912 504 912 486 L 912 248 L 896 232 L 896 186 L 910 172 Z"
+          fill="#1E293B" stroke="#475569" stroke-width="2.2"/>
+
+    <!-- Gold Contact Fingers along left-bottom edge -->
+    <g transform="translate(918, 354)">
+      <rect x="0" y="0" width="22" height="16" rx="2" fill="#F59E0B"/>
+      <rect x="0" y="22" width="22" height="16" rx="2" fill="#F59E0B"/>
+      <rect x="0" y="44" width="22" height="16" rx="2" fill="#F59E0B"/>
+      <rect x="0" y="66" width="22" height="16" rx="2" fill="#F59E0B"/>
+      <rect x="0" y="88" width="22" height="16" rx="2" fill="#F59E0B"/>
+      <rect x="0" y="110" width="22" height="16" rx="2" fill="#F59E0B"/>
+    </g>
+
+    <!-- Card Label Header -->
+    <text x="942" y="140" class="h-light" style="font-size:15px;">128GB SDXC 卡</text>
+    <rect x="1090" y="122" width="132" height="24" rx="12" fill="#334155"/>
+    <text x="1156" y="138" text-anchor="middle" class="mono-xs" fill="#E2E8F0">High Speed 3.3V</text>
+
+    <!-- Internal Block 1: Card Controller / State Machine -->
+    <rect x="954" y="168" width="268" height="156" rx="10" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5"/>
+    <text x="970" y="192" class="h-label" fill="#0F172A">卡内主控与协议状态机</text>
+    <rect x="970" y="206" width="236" height="32" rx="6" fill="#F1F5F9"/>
+    <text x="1088" y="226" text-anchor="middle" class="mono-xs" fill="#334155">tran(4) → rcv(6) → prg(7) → tran(4)</text>
+    <text x="970" y="258" class="sub" fill="#334155">· 维护 R1 卡状态寄存器（CMD13 回复）</text>
+    <text x="970" y="278" class="sub" fill="#334155">· 编程期间拉低 DAT0，完成后释放</text>
+    <text x="970" y="298" class="mono-xs" fill="#475569">SCR 寄存器声明支持 CMD23 预定义传输</text>
+
+    <!-- Internal Arrow -->
+    <line x1="1088" y1="324" x2="1088" y2="352" stroke="#94A3B8" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+    <!-- Internal Block 2: NAND Flash Array + FTL -->
+    <rect x="954" y="356" width="268" height="126" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6"/>
+    <text x="970" y="382" class="h-light" fill="#38BDF8">FTL 映射层 &amp; NAND Flash 阵列</text>
+    <!-- Visual NAND die blocks -->
+    <g transform="translate(970, 396)">
+      <rect x="0" y="0" width="52" height="30" rx="4" fill="#1E3A8A" stroke="#60A5FA" stroke-width="1"/>
+      <text x="26" y="19" text-anchor="middle" class="mono-xs" fill="#DBEAFE">BLK 0</text>
+      <rect x="60" y="0" width="52" height="30" rx="4" fill="#1E3A8A" stroke="#60A5FA" stroke-width="1"/>
+      <text x="86" y="19" text-anchor="middle" class="mono-xs" fill="#DBEAFE">BLK 1</text>
+      <rect x="120" y="0" width="52" height="30" rx="4" fill="#1E3A8A" stroke="#60A5FA" stroke-width="1"/>
+      <text x="146" y="19" text-anchor="middle" class="mono-xs" fill="#DBEAFE">BLK 2</text>
+      <rect x="180" y="0" width="52" height="30" rx="4" fill="#065F46" stroke="#34D399" stroke-width="1"/>
+      <text x="206" y="19" text-anchor="middle" class="mono-xs" fill="#D1FAE5">GC 块</text>
+    </g>
+    <text x="970" y="450" class="mono-xs" fill="#CBD5E1">格式化写入触发页编程与垃圾回收 (GC)</text>
+    <text x="970" y="468" class="mono-xs" fill="#94A3B8">SDXC 规范允许单次写忙 250ms ~ 500ms</text>
+  </g>
+</svg>

@@ -24,6 +24,9 @@ features:
 
 ## 最新文章
 
+- **[同一张 SD 卡为何只在一个平台卡死 0xf00？一次被对照实验反转的 Linux MMC 排查手记](/posts/rv1103b-sd-cmd23-card-busy-0xf00)**
+  同一张 128GB SDXC 卡在 RV1103B 上格式化必现 `card_busy_detect` 超时并滞留 `0xf00`，换对比平台或改用硬件 IO 检测却均正常，且两平台统计耗时相差近 30 倍（200ms 与 7ms）。结合波形、双平台驱动边界与两轮单变量实验推翻初判，最终定位 SD 卡 `CMD23` 状态机缺陷并对照主线 `quirks.h` 完成修复。
+
 - **[嵌入式 Linux 网关网络排错中常被忽略的七个底层细节](/posts/rk3576-linux-net-7-hidden-pitfalls)**
   围绕 RK3576 千兆网关与外挂 Switch 排查现场，梳理 7 个极易漏看的系统级细节：MAC 复位耦合 Switch 硬复位、RGMII `tx_delay=<0x00>` 误区、网桥 `Bcast 0.0.0.0` 与 MAC 漂移、小核同核竞争重传、假 8 队列与 `irqbalance` 漂移、UDP GSO over VLAN 风险及启动底噪，每项附源码依据与核验命令。
 

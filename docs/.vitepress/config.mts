@@ -51,6 +51,15 @@ export default defineConfig({
           ],
         },
         {
+          text: '存储与 MMC 驱动实战',
+          items: [
+            {
+              text: '同一张 SD 卡为何只在一个平台卡死 0xf00？',
+              link: '/posts/rv1103b-sd-cmd23-card-busy-0xf00',
+            },
+          ],
+        },
+        {
           text: '网络与驱动排错实战',
           items: [
             {

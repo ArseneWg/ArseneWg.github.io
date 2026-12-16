@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="620" viewBox="0 0 1320 620">
+  <defs>
+    <style>
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .h-label { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .h-light { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; fill: #475569; }
+      .sub-bold { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 11px; }
+      .mono-xs { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; }
+      .pill { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 10.5px; font-weight: 700; }
+    </style>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#16A34A"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D97706"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1320" height="620" fill="#F8FAFC"/>
+  <text x="28" y="38" class="title">CMD23 与 CMD12 状态机分叉全景，以及五步对照排查推理路线</text>
+
+  <!-- ==================== TOP HALF: PROTOCOL STATE MACHINE SPLIT ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="56" width="1264" height="304" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+    <text x="50" y="84" class="h-label" fill="#0F172A">多块写收尾协议状态机对比（问题 SDXC 卡）</text>
+    <rect x="1038" y="66" width="234" height="24" rx="12" fill="#EFF6FF"/>
+    <text x="1155" y="82" text-anchor="middle" class="mono-xs" fill="#1D4ED8" font-weight="700">R1: [12:9]=STATE · [8]=READY</text>
+
+    <!-- ROW A: CMD25 + CMD12 (OPEN-ENDED, NORMAL) -->
+    <rect x="48" y="102" width="1224" height="92" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+    <rect x="62" y="114" width="152" height="68" rx="8" fill="#16A34A"/>
+    <text x="138" y="138" text-anchor="middle" class="h-light">关闭 CMD23</text>
+    <text x="138" y="158" text-anchor="middle" class="mono-xs" fill="#DCFCE7">CMD25 + CMD12</text>
+    <text x="138" y="174" text-anchor="middle" class="mono-xs" fill="#BBF7D0">（对比平台 / 关 CAP）</text>
+
+    <!-- State nodes Row A -->
+    <line x1="214" y1="148" x2="246" y2="148" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+    <rect x="250" y="122" width="174" height="52" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.5"/>
+    <text x="337" y="144" text-anchor="middle" class="mono" fill="#0F172A" font-weight="700">CMD25 → 传 N 块</text>
+    <text x="337" y="162" text-anchor="middle" class="mono-xs" fill="#475569">STATE = rcv (6)</text>
+
+    <line x1="424" y1="148" x2="456" y2="148" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+    <rect x="460" y="122" width="186" height="52" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.5"/>
+    <text x="553" y="144" text-anchor="middle" class="mono" fill="#166534" font-weight="700">主机显式发 CMD12</text>
+    <text x="553" y="162" text-anchor="middle" class="mono-xs" fill="#475569">进入 prg (7) · DAT0 拉低</text>
+
+    <line x1="646" y1="148" x2="678" y2="148" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+    <rect x="682" y="122" width="234" height="52" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.5"/>
+    <text x="799" y="144" text-anchor="middle" class="sub-bold" fill="#166534">写完拉高 DAT0，切回 tran (4)</text>
+    <text x="799" y="162" text-anchor="middle" class="mono-xs" fill="#15803D">CMD13 返回 0x900 (TRAN | READY)</text>
+
+    <line x1="916" y1="148" x2="948" y2="148" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+    <rect x="952" y="122" width="302" height="52" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="1103" y="144" text-anchor="middle" class="sub-bold" fill="#166534">mmc_ready_for_data(0x900) == true</text>
+    <text x="1103" y="162" text-anchor="middle" class="mono-xs" fill="#15803D">裸 CMD13 也全部通过 · 最大耗时 184ms</text>
+
+    <!-- ROW B: CMD23 + CMD25 (PRE-DEFINED, BUGGY STATE MACHINE) -->
+    <rect x="48" y="206" width="1224" height="140" rx="10" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.6"/>
+    <rect x="62" y="228" width="152" height="96" rx="8" fill="#DC2626"/>
+    <text x="138" y="256" text-anchor="middle" class="h-light">开启 CMD23</text>
+    <text x="138" y="276" text-anchor="middle" class="mono-xs" fill="#FEE2E2">CMD23 + CMD25</text>
+    <text x="138" y="294" text-anchor="middle" class="mono-xs" fill="#FECACA">末尾无 CMD12</text>
+    <text x="138" y="312" text-anchor="middle" class="mono-xs" fill="#FECACA">（依赖卡自动收尾）</text>
+
+    <!-- State nodes Row B -->
+    <line x1="214" y1="276" x2="246" y2="276" stroke="#DC2626" stroke-width="2.2" marker-end="url(#arr-red)"/>
+    <rect x="250" y="246" width="174" height="60" rx="8" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.5"/>
+    <text x="337" y="268" text-anchor="middle" class="mono" fill="#0F172A" font-weight="700">CMD23(N) + CMD25</text>
+    <text x="337" y="286" text-anchor="middle" class="mono-xs" fill="#475569">收齐 N 块自动进 prg</text>
+    <text x="337" y="300" text-anchor="middle" class="mono-xs" fill="#64748B">（非少发块 rcv 态）</text>
+
+    <line x1="424" y1="276" x2="456" y2="276" stroke="#DC2626" stroke-width="2.2" marker-end="url(#arr-red)"/>
+    <rect x="460" y="232" width="290" height="88" rx="8" fill="#FFFFFF" stroke="#DC2626" stroke-width="2"/>
+    <rect x="472" y="240" width="114" height="18" rx="9" fill="#DC2626"/>
+    <text x="529" y="253" text-anchor="middle" class="pill" fill="#FFFFFF">卡固件状态位缺陷</text>
+    <text x="598" y="253" class="mono-xs" fill="#15803D" font-weight="700">card_busy() == 0</text>
+    <text x="474" y="276" class="sub-bold" fill="#991B1B">DAT0 已拉高、READY_FOR_DATA = 1</text>
+    <text x="474" y="294" class="mono-xs" fill="#B91C1C">但 CURRENT_STATE 滞留 7 (PRG) → 0xf00</text>
+    <text x="474" y="310" class="mono-xs" fill="#64748B">静默 60s 再补 CMD12 仍不切回 TRAN</text>
+
+    <!-- Branch 1: CMD13 Path (Trapped) -->
+    <path d="M 750 256 L 786 256 L 786 244 L 820 244" fill="none" stroke="#DC2626" stroke-width="2.2" marker-end="url(#arr-red)"/>
+    <rect x="824" y="216" width="430" height="54" rx="8" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.6"/>
+    <text x="840" y="238" class="sub-bold" fill="#991B1B">路径 B（CMD13 轮询）：校验 CURRENT_STATE == TRAN 失败</text>
+    <text x="840" y="256" class="mono-xs" fill="#B91C1C">无论是否加 msleep(2/10/100) 均死等超时，须掉电复位</text>
+
+    <!-- Branch 2: card_busy() Path (Bypassed) -->
+    <path d="M 750 296 L 786 296 L 786 308 L 820 308" fill="none" stroke="#D97706" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+    <rect x="824" y="280" width="430" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6"/>
+    <text x="840" y="302" class="sub-bold" fill="#92400E">路径 A（硬件 IO）：仅查 DAT0 电平，见高即返回 0x900</text>
+    <text x="840" y="320" class="mono-xs" fill="#B45309">绕过状态位粘滞（200 次全过），但错误恢复等 CMD13 路径仍有隐患</text>
+  </g>
+
+  <!-- ==================== BOTTOM HALF: 5-STEP REASONING CHAIN ==================== -->
+  <text x="28" y="394" class="h-label" fill="#0F172A">五步排查推理路线（含假设证伪与关键反转）</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="410" width="230" height="186" rx="12" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.8"/>
+    <circle cx="52" cy="434" r="12" fill="#2563EB"/>
+    <text x="52" y="438" text-anchor="middle" class="h-light">1</text>
+    <text x="72" y="439" class="sub-bold" fill="#1E3A8A">读日志与波形排误读</text>
+    <text x="44" y="468" class="mono-xs" fill="#334155">· 924 次正常写后卡 0xf00</text>
+    <text x="44" y="488" class="mono-xs" fill="#334155">· 60s 静默 + CMD12 仍 0xf00</text>
+    <text x="44" y="508" class="mono-xs" fill="#334155">· 波形见卡发 0xf00 且 CRC 对</text>
+    <rect x="44" y="534" width="198" height="44" rx="6" fill="#EFF6FF"/>
+    <text x="143" y="553" text-anchor="middle" class="pill" fill="#1D4ED8">排除主机采样/寄存器误读</text>
+    <text x="143" y="570" text-anchor="middle" class="mono-xs" fill="#3B82F6">确认卡自身滞留 PRG+READY</text>
+  </g>
+  <line x1="258" y1="503" x2="282" y2="503" stroke="#2563EB" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+
+  <!-- Step 2 -->
+  <g filter="url(#shadow)">
+    <rect x="286" y="410" width="230" height="186" rx="12" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.8"/>
+    <circle cx="310" cy="434" r="12" fill="#2563EB"/>
+    <text x="310" y="438" text-anchor="middle" class="h-light">2</text>
+    <text x="330" y="439" class="sub-bold" fill="#1E3A8A">比驱动解 7ms vs 200ms</text>
+    <text x="302" y="468" class="mono-xs" fill="#334155">· 对比平台驱动底层等 DAT0</text>
+    <text x="302" y="488" class="mono-xs" fill="#334155">· dw_mmc 完成回调更早</text>
+    <text x="302" y="508" class="mono-xs" fill="#334155">· SD 槽未开 CMD23 埋下线索</text>
+    <rect x="302" y="534" width="198" height="44" rx="6" fill="#EFF6FF"/>
+    <text x="401" y="553" text-anchor="middle" class="pill" fill="#1D4ED8">解开统计边界幻觉</text>
+    <text x="401" y="570" text-anchor="middle" class="mono-xs" fill="#3B82F6">200ms 符合 SDXC 写忙规范</text>
+  </g>
+  <line x1="516" y1="503" x2="540" y2="503" stroke="#2563EB" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+
+  <!-- Step 3: PIVOT / FALSIFICATION -->
+  <g filter="url(#shadow)">
+    <rect x="544" y="410" width="230" height="186" rx="12" fill="#FFFFFF" stroke="#D97706" stroke-width="2.2"/>
+    <circle cx="568" cy="434" r="12" fill="#D97706"/>
+    <text x="568" y="438" text-anchor="middle" class="h-light">3</text>
+    <text x="588" y="439" class="sub-bold" fill="#92400E">单变量实验反转初判</text>
+    <text x="560" y="468" class="mono-xs" fill="#B91C1C">· msleep(2/10/100) 仍必现</text>
+    <text x="560" y="488" class="mono-xs" fill="#15803D">· 仅关 CMD23 即过 (184ms)</text>
+    <text x="560" y="508" class="mono-xs" fill="#1D4ED8">· 超时时 card_busy() == 0</text>
+    <rect x="560" y="534" width="198" height="44" rx="6" fill="#FEF3C7"/>
+    <text x="659" y="553" text-anchor="middle" class="pill" fill="#92400E">推翻“高频 CMD13 干扰”</text>
+    <text x="659" y="570" text-anchor="middle" class="mono-xs" fill="#B45309">锁定 CMD23 + 状态位粘滞</text>
+  </g>
+  <line x1="774" y1="503" x2="798" y2="503" stroke="#D97706" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+
+  <!-- Step 4 -->
+  <g filter="url(#shadow)">
+    <rect x="802" y="410" width="230" height="186" rx="12" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.8"/>
+    <circle cx="826" cy="434" r="12" fill="#DC2626"/>
+    <text x="826" y="438" text-anchor="middle" class="h-light">4</text>
+    <text x="846" y="439" class="sub-bold" fill="#991B1B">源码与协议闭环归因</text>
+    <text x="818" y="468" class="mono-xs" fill="#334155">· block.c / dw_mmc CMD23 链</text>
+    <text x="818" y="488" class="mono-xs" fill="#334155">· mmc_ready_for_data 严判态</text>
+    <text x="818" y="508" class="mono-xs" fill="#334155">· 主线 quirks.h 同类先例</text>
+    <rect x="818" y="534" width="198" height="44" rx="6" fill="#FEE2E2"/>
+    <text x="917" y="553" text-anchor="middle" class="pill" fill="#991B1B">2×2 矩阵与对比平台全吻合</text>
+    <text x="917" y="570" text-anchor="middle" class="mono-xs" fill="#B91C1C">确认为卡端 CMD23 固件缺陷</text>
+  </g>
+  <line x1="1032" y1="503" x2="1056" y2="503" stroke="#16A34A" stroke-width="2.2" marker-end="url(#arr-green)"/>
+
+  <!-- Step 5 -->
+  <g filter="url(#shadow)">
+    <rect x="1060" y="410" width="232" height="186" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.8"/>
+    <circle cx="1084" cy="434" r="12" fill="#16A34A"/>
+    <text x="1084" y="438" text-anchor="middle" class="h-light">5</text>
+    <text x="1104" y="439" class="sub-bold" fill="#166534">双层最小方案落地</text>
+    <text x="1076" y="468" class="mono-xs" fill="#334155">· 恢复 card_busy() + usleep</text>
+    <text x="1076" y="488" class="mono-xs" fill="#334155">· 放宽 2s 截断上限</text>
+    <text x="1076" y="508" class="mono-xs" fill="#334155">· 加 NO_CMD23 或 SD 槽关闭</text>
+    <rect x="1076" y="534" width="200" height="44" rx="6" fill="#DCFCE7"/>
+    <text x="1176" y="553" text-anchor="middle" class="pill" fill="#166534">消除单核空转与恢复态隐患</text>
+    <text x="1176" y="570" text-anchor="middle" class="mono-xs" fill="#15803D">兼容主线与 eMMC 能力</text>
+  </g>
+</svg>

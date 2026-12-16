@@ -8,6 +8,12 @@
 | --- | --- | --- |
 | 2026-12-14 | [零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载](/posts/linux-networking-basics-illustrated) | `LAN/WAN`、`802.1Q VLAN`、`Linux Bridge`、`DMA/IRQ`、`SG`、`TSO/GSO/GRO` |
 
+## 存储与 MMC 驱动实战
+
+| 发布日期 | 文章标题 | 关键词 |
+| --- | --- | --- |
+| 2026-12-16 | [同一张 SD 卡为何只在一个平台卡死 0xf00？一次被对照实验反转的 Linux MMC 排查手记](/posts/rv1103b-sd-cmd23-card-busy-0xf00) | `RV1103B`、`dw_mmc`、`SDXC`、`CMD23`、`CMD13`、`card_busy_detect`、`quirks.h` |
+
 ## 网络协议栈与驱动实战
 
 | 发布日期 | 文章标题 | 关键词 |
