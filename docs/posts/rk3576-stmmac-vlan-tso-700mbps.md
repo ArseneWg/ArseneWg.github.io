@@ -257,15 +257,60 @@ Could not change any device features
 11: wlan1:        <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
 ```
 
-与此同时，顺手翻一眼 `ifconfig -a` 里的累计发包计数，做一笔 **3 秒除法验真**，立刻把“TSO 是否真的全程失效”量化坐实：
+### 从一份 `ifconfig -a` 输出里算出 5 条关键结论
+
+紧接着顺手抓一份故障板压测后的 `ifconfig -a` 原始计数（核心接口摘录如下）：
 
 ```text
-br0       TX packets:2304809  TX bytes:3482947283 (3.2 GiB)  # 3482947283 / 2304809 ≈ 1,511.2 字节/包
-eth0.200  TX packets:2304871  TX bytes:3482960288 (3.2 GiB)  # 均值同样 ≈ 1,511.1 字节/包
-eth0      TX packets:2304985  TX bytes:3482988181 (3.2 GiB)  # 均值同样 ≈ 1,511.1 字节/包
+br0       Link encap:Ethernet  HWaddr 02:00:00:10:00:02
+          inet addr:192.168.10.2  Bcast:0.0.0.0  Mask:255.255.255.0
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:78800 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:2304809 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000
+          RX bytes:4119509 (3.9 MiB)  TX bytes:3482947283 (3.2 GiB)
+
+eth0      Link encap:Ethernet  HWaddr 02:00:00:10:00:01
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:78801 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:2304985 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000
+          RX bytes:5537979 (5.2 MiB)  TX bytes:3482988181 (3.2 GiB)
+          Interrupt:64
+
+eth0.200  Link encap:Ethernet  HWaddr 02:00:00:10:00:01
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:78800 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:2304871 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000
+          RX bytes:4119509 (3.9 MiB)  TX bytes:3482960288 (3.2 GiB)
+
+eth0.100  UP BROADCAST RUNNING MULTICAST  MTU:1500
+          RX packets:0 ...   TX packets:114 ...  TX bytes:27893 (27.2 KiB)
+
+wlan0     UP BROADCAST RUNNING MULTICAST  MTU:1500
+          RX packets:0 ...   TX packets:0 ...
 ```
 
-`ifconfig` 计入 14B 以太网头，MTU 1500 对应的标准满帧为 1514B，混入少量 66B TCP ACK 后均值恰好贴近 `1,511 B`——这说明跑完 3.2 GiB 流量，**没有任何一个大包走过 64KB 硬件 TSO**。算一笔账：哪怕当前被卡在 `706 Mbps`，协议栈每秒也要处理约 **58,000 个** 小包（若要跑到 `900 Mbps` 则高达约 **74,500 个/秒**）；而启用 64KB 硬件 TSO 后，跑满 `900+ Mbps` 也只需每秒向网卡提交约 **1,800 个** 大包，软件过包次数相差超过 40 倍。
+别小看这份日常最常见的 `ifconfig -a` 输出——按下面 5 步逐项判读与心算，它直接把整条发送与接收路径的真相都摊开了：
+
+- **扫一眼异常计数（`errors / dropped / overruns / carrier / collisions`）**：全部为 `0`，说明驱动队列（`txqueuelen:1000`）未溢出、无 FIFO 丢包、无链路载波抖动；
+- **横向对齐各接口收发包数**：`br0`（`2,304,809`）≈ `eth0.200`（`2,304,871`）≈ `eth0`（`2,304,985`），三层几乎 1:1 透传；同时 `eth0.100` 收包为 `0`、`wlan0 / wlan1` 收发均为 `0`，彻底排除无线或其他网口背景流量干扰；
+- **用 `TX bytes ÷ TX packets` 算平均单包长度，直接验证 TSO 是否生效**：
+  - `br0`：`3,482,947,283 ÷ 2,304,809 ≈ 1,511.2 字节/包`
+  - `eth0.200`：`3,482,960,288 ÷ 2,304,871 ≈ 1,511.1 字节/包`
+  - `eth0`：`3,482,988,181 ÷ 2,304,985 ≈ 1,511.1 字节/包`
+  - 普通以太网 `1500B MTU + 14B 以太网头 = 1,514B` 标准满帧，混入少量 66B 控制帧后均值正好落在 `1,511 B`。如果开启了 TSO/GSO，上层交给下层的是聚合大包，统计均值会远高于 `1514 B`。三层均值全部贴在 `1,511 B`，直接印证 **3.2 GiB 压测流量全程没有任何一个包走过 64KB 硬件 TSO**；
+- **把带宽换算成每秒发包速率（PPS），量化 40 倍开销差距**：
+  - 当前受限于 `706 Mbps` 时：`706,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 58,400 包/秒`
+  - 若无 TSO 推到 `900 Mbps` 时：`900,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 74,500 包/秒`
+  - 开启 64KB 硬件 TSO 跑满 `940 Mbps` 时：`940,000,000 bit/s ÷ 8 ÷ 65,536 B ≈ 1,793 次/秒`（约 `1,800 次/秒`）
+  - 两端一除，`74,500 ÷ 1,800 ≈ 41 倍`——这就是为什么标准 EVB 上小核只需 `9.5%` CPU，而这里却被压到满载；
+- **顺手核对 RX 侧计数，还能交叉印证 ACK 合并与 802.1Q VLAN 头**：
+  - `br0` 与 `eth0.200` 的 `RX bytes ÷ RX packets` = `4,119,509 ÷ 78,800 ≈ 52.3 字节/包`，正是发包压测时 PC 回传的纯 TCP ACK（`20B IPv4 + 32B 含时间戳 TCP 头 = 52B`，平均每发约 29 个数据帧回 1 个 ACK，链路确认健康）；
+  - 再把 `eth0` 与 `eth0.200` 的 `RX bytes` 相减：`(5,537,979 - 4,119,509) ÷ 78,800 = 18.0 字节/包`——严丝合缝等于 **`14B 以太网头 + 4B 802.1Q VLAN Tag`**（`stmmac` 驱动收包统计含 L2+VLAN 头，而 `vlan_do_receive()` 在剥离 18 字节头后统计 `skb->len`），从字节差里也印证了真实链路带有 802.1Q Tag。
+
+### 顺藤摸瓜查下层：断点落在 `eth0.200`
 
 **下一步为什么立刻查 `eth0.200`？** 推理链非常直接：`br0` 是软件网桥，它的 `SG / TSO` 能力必须从成员口继承；无线口 `wlan0 / wlan1` 不支持 `SG` 属于常态，所以只要 `br0` 拿不到 `SG`，**问题一定出在有线成员口 `eth0.200` 上**。敲下 `ethtool -k eth0.200`，断点彻底浮出水面：
 
