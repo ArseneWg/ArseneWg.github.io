@@ -24,6 +24,9 @@ features:
 
 ## 最新文章
 
+- **[嵌入式 Linux 网关网络排错中常被忽略的七个底层细节](/posts/rk3576-linux-net-7-hidden-pitfalls)**
+  围绕 RK3576 千兆网关与外挂 Switch 排查现场，梳理 7 个极易漏看的系统级细节：MAC 复位耦合 Switch 硬复位、RGMII `tx_delay=<0x00>` 误区、网桥 `Bcast 0.0.0.0` 与 MAC 漂移、小核同核竞争重传、假 8 队列与 `irqbalance` 漂移、UDP GSO over VLAN 风险及启动底噪，每项附源码依据与核验命令。
+
 - **[零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载](/posts/linux-networking-basics-illustrated)**
   面向零网络基础读者的图文入门篇，用生活化比喻与 3 张原创示意图一次性讲透网卡、MTU、LAN/WAN、802.1Q VLAN（打 Tag/Trunk/Access）、Linux 网桥（`br0`）、DMA/中断以及 Checksum/SG/TSO/GSO/GRO 硬件卸载。
 

@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="660" viewBox="0 0 1320 660">
+  <defs>
+    <style>
+      .title { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 19px; font-weight: 700; fill: #0F172A; }
+      .layer-t { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13.5px; font-weight: 700; fill: #FFFFFF; }
+      .layer-s { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10.5px; fill: #E2E8F0; }
+      .card-t { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .sub { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 11.5px; fill: #475569; }
+      .mono { font-family: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10.5px; }
+      .pill { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 10.5px; font-weight: 700; }
+      .num { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <filter id="shadow" x="-3%" y="-3%" width="106%" height="110%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1320" height="660" fill="#F8FAFC"/>
+  <text x="28" y="40" class="title">嵌入式 Linux 网关网络栈全景：七个常被忽略的底层细节分布</text>
+
+  <!-- Vertical Stack Spine Connectors (Top-Down) -->
+  <line x1="137" y1="191" x2="137" y2="207" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+  <line x1="137" y1="339" x2="137" y2="355" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+  <line x1="137" y1="487" x2="137" y2="503" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+  <!-- ==================== LAYER 1: VIRTUAL NET & BRIDGE ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="62" width="218" height="128" rx="12" fill="#4F46E5"/>
+    <!-- Bridge arch + VLAN tag icon -->
+    <g transform="translate(46, 82)">
+      <path d="M 4 28 Q 22 6 40 28" fill="none" stroke="#C7D2FE" stroke-width="3" stroke-linecap="round"/>
+      <line x1="2" y1="28" x2="42" y2="28" stroke="#FFFFFF" stroke-width="2"/>
+      <polygon points="54,10 80,10 88,20 80,30 54,30" fill="#818CF8" stroke="#FFFFFF" stroke-width="1.5"/>
+      <circle cx="62" cy="20" r="2.5" fill="#FFFFFF"/>
+    </g>
+    <text x="46" y="138" class="layer-t">虚拟接口与二层网桥</text>
+    <text x="46" y="160" class="layer-s">br0 / eth0.200 / netdev</text>
+  </g>
+  <line x1="248" y1="126" x2="278" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+  <!-- Card 3: br0 Bcast & MAC drift -->
+  <g filter="url(#shadow)">
+    <rect x="282" y="62" width="494" height="128" rx="12" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.6"/>
+    <circle cx="308" cy="88" r="12" fill="#4F46E5"/>
+    <text x="308" y="92" text-anchor="middle" class="num">3</text>
+    <text x="330" y="93" class="card-t">网桥 Bcast 0.0.0.0 与动态 MAC 漂移</text>
+    <rect x="650" y="75" width="110" height="24" rx="12" fill="#EEF2FF"/>
+    <text x="705" y="91" text-anchor="middle" class="pill" fill="#3730A3">配置隐患</text>
+    <text x="300" y="122" class="mono" fill="#334155">ip addr add 漏 brd + → SIOCGIFBRDADDR 返回 0.0.0.0</text>
+    <text x="300" y="144" class="mono" fill="#334155">未固定 MAC → 按最小 MAC 选无线口，重载触发 ARP 跳变</text>
+    <rect x="300" y="156" width="460" height="22" rx="5" fill="#EEF2FF"/>
+    <text x="530" y="171" text-anchor="middle" class="pill" fill="#312E81">建议：加 brd +；显式 ip link set br0 address 锁死 MAC</text>
+  </g>
+
+  <!-- Card 6: UDP GSO over VLAN -->
+  <g filter="url(#shadow)">
+    <rect x="796" y="62" width="496" height="128" rx="12" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.6"/>
+    <circle cx="822" cy="88" r="12" fill="#4F46E5"/>
+    <text x="822" y="92" text-anchor="middle" class="num">6</text>
+    <text x="844" y="93" class="card-t">UDP GSO (USO) 残留与 VLAN 丢 Tag 风险</text>
+    <rect x="1166" y="75" width="110" height="24" rx="12" fill="#EEF2FF"/>
+    <text x="1221" y="91" text-anchor="middle" class="pill" fill="#3730A3">卸载边界</text>
+    <text x="814" y="122" class="mono" fill="#334155">SG=off 时 netdev_fix_features 未清 NETIF_F_GSO_UDP_L4</text>
+    <text x="814" y="144" class="mono" fill="#334155">补 vlan_features 后，UDP 大包同样进入 stmmac_tso_xmit()</text>
+    <rect x="814" y="156" width="462" height="22" rx="5" fill="#EEF2FF"/>
+    <text x="1045" y="171" text-anchor="middle" class="pill" fill="#312E81">建议：push_inside 置于 SKB_GSO_UDP_L4 前，同步保护 TCP/UDP</text>
+  </g>
+
+  <!-- ==================== LAYER 2: CPU SCHED & QUEUE ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="210" width="218" height="128" rx="12" fill="#2563EB"/>
+    <!-- SoC big.LITTLE cluster + IRQ icon -->
+    <g transform="translate(46, 226)">
+      <rect x="2" y="2" width="38" height="28" rx="5" fill="#60A5FA" stroke="#FFFFFF" stroke-width="1.4"/>
+      <text x="21" y="20" text-anchor="middle" class="mono" fill="#FFFFFF">A53</text>
+      <rect x="46" y="2" width="38" height="28" rx="5" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.4"/>
+      <text x="65" y="20" text-anchor="middle" class="mono" fill="#FFFFFF">A72</text>
+      <polygon points="104,4 94,18 102,18 98,30 112,14 103,14" fill="#FDE047"/>
+    </g>
+    <text x="46" y="286" class="layer-t">多核调度、中断与队列</text>
+    <text x="46" y="308" class="layer-s">IRQ / NAPI / irqbalance</text>
+  </g>
+  <line x1="248" y1="274" x2="278" y2="274" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+  <!-- Card 4: Same-core contention -->
+  <g filter="url(#shadow)">
+    <rect x="282" y="210" width="494" height="128" rx="12" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+    <circle cx="308" cy="236" r="12" fill="#2563EB"/>
+    <text x="308" y="240" text-anchor="middle" class="num">4</text>
+    <text x="330" y="241" class="card-t">小核空闲 83%，同核绑定反而软中断 +46%</text>
+    <rect x="650" y="223" width="110" height="24" rx="12" fill="#EFF6FF"/>
+    <text x="705" y="239" text-anchor="middle" class="pill" fill="#1D4ED8">亲和误区</text>
+    <text x="300" y="270" class="mono" fill="#334155">同核 taskset -c 2：si 8.5%→12.4%，RetransSegs +79</text>
+    <text x="300" y="292" class="mono" fill="#334155">同簇错核 taskset -c 3：si 8.5%，共享 L2 且 Retrans=0</text>
+    <rect x="300" y="304" width="460" height="22" rx="5" fill="#EFF6FF"/>
+    <text x="530" y="319" text-anchor="middle" class="pill" fill="#1E40AF">建议：单队列小核优先“同簇错核”，避免业务抢占 NAPI</text>
+  </g>
+
+  <!-- Card 5: Fake 8 queues + irqbalance -->
+  <g filter="url(#shadow)">
+    <rect x="796" y="210" width="496" height="128" rx="12" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.6"/>
+    <circle cx="822" cy="236" r="12" fill="#2563EB"/>
+    <text x="822" y="240" text-anchor="middle" class="num">5</text>
+    <text x="844" y="241" class="card-t">名义 8 队列、实为单队列 + irqbalance 乱迁</text>
+    <rect x="1166" y="223" width="110" height="24" rx="12" fill="#EFF6FF"/>
+    <text x="1221" y="239" text-anchor="middle" class="pill" fill="#1D4ED8">拓扑盲区</text>
+    <text x="814" y="270" class="mono" fill="#334155">DTS 仅开 1 队列；且 stmmac_select_queue 固定 TSO 走 Q0</text>
+    <text x="814" y="292" class="mono" fill="#334155">缺 cacheinfo 拓扑 + 默认 irqbalance → 单中断跨簇漂移</text>
+    <rect x="814" y="304" width="462" height="22" rx="5" fill="#EFF6FF"/>
+    <text x="1045" y="319" text-anchor="middle" class="pill" fill="#1E40AF">建议：补全 DTS cache 节点；--banirq 固定单队列网卡中断</text>
+  </g>
+
+  <!-- ==================== LAYER 3: GMAC DRIVER & RGMII ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="358" width="218" height="128" rx="12" fill="#D97706"/>
+    <!-- MAC chip + clock wave icon -->
+    <g transform="translate(46, 374)">
+      <rect x="4" y="2" width="38" height="30" rx="5" fill="#92400E" stroke="#FEF3C7" stroke-width="1.5"/>
+      <text x="23" y="21" text-anchor="middle" class="mono" fill="#FEF3C7">MAC</text>
+      <polyline points="52,26 60,26 60,8 70,8 70,26 80,26 80,8 90,8 90,26 98,26" fill="none" stroke="#FEF08A" stroke-width="2"/>
+    </g>
+    <text x="46" y="434" class="layer-t">GMAC 驱动与 RGMII 层</text>
+    <text x="46" y="456" class="layer-s">stmmac / dwmac-rk / GRF</text>
+  </g>
+  <line x1="248" y1="422" x2="278" y2="422" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+  <!-- Card 1: TX timeout resets Switch & zeroes MMC -->
+  <g filter="url(#shadow)">
+    <rect x="282" y="358" width="494" height="128" rx="12" fill="#FFFFFF" stroke="#D97706" stroke-width="1.6"/>
+    <circle cx="308" cy="384" r="12" fill="#D97706"/>
+    <text x="308" y="388" text-anchor="middle" class="num">1</text>
+    <text x="330" y="389" class="card-t">MAC 复位耦合硬复位 Switch 并清空 MMC</text>
+    <rect x="650" y="371" width="110" height="24" rx="12" fill="#FEF3C7"/>
+    <text x="705" y="387" text-anchor="middle" class="pill" fill="#92400E">级联故障</text>
+    <text x="300" y="418" class="mono" fill="#334155">TX timeout / 改 MTU → dev_close 拉低 Switch 复位 GPIO</text>
+    <text x="300" y="440" class="mono" fill="#334155">stmmac_mmc_setup() 清零寄存器，掩盖 Pause/误码现场</text>
+    <rect x="300" y="452" width="460" height="22" rx="5" fill="#FEF3C7"/>
+    <text x="530" y="467" text-anchor="middle" class="pill" fill="#92400E">建议：解耦 MAC 与 Switch 复位；复位前先 dump 寄存器</text>
+  </g>
+
+  <!-- Card 2: RGMII vs RGMII_RXID no-op & tx_delay=0x00 -->
+  <g filter="url(#shadow)">
+    <rect x="796" y="358" width="496" height="128" rx="12" fill="#FFFFFF" stroke="#D97706" stroke-width="1.6"/>
+    <circle cx="822" cy="384" r="12" fill="#D97706"/>
+    <text x="822" y="388" text-anchor="middle" class="num">2</text>
+    <text x="844" y="389" class="card-t">RGMII 模式空操作与 tx_delay=0x00 误区</text>
+    <rect x="1166" y="371" width="110" height="24" rx="12" fill="#FEF3C7"/>
+    <text x="1221" y="387" text-anchor="middle" class="pill" fill="#92400E">时序配置</text>
+    <text x="814" y="418" class="mono" fill="#334155">无 rx_delay + fixed-link 时 rgmii 与 rgmii-rxid 寄存器全同</text>
+    <text x="814" y="440" class="mono" fill="#334155">DELAY_ENABLE 判 >=0：tx_delay=0x00 仍开启，删属性才关闭</text>
+    <rect x="814" y="452" width="462" height="22" rx="5" fill="#FEF3C7"/>
+    <text x="1045" y="467" text-anchor="middle" class="pill" fill="#92400E">建议：关延时必用 /delete-property/；用 io -4 核对 bit7/15</text>
+  </g>
+
+  <!-- ==================== LAYER 4: BOOT & SWITCH L2 ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="506" width="218" height="128" rx="12" fill="#0F766E"/>
+    <!-- Dark chassis Switch + boot clock icon -->
+    <g transform="translate(46, 524)">
+      <rect x="2" y="6" width="66" height="24" rx="4" fill="#134E4A" stroke="#99F6E4" stroke-width="1.4"/>
+      <rect x="9" y="13" width="9" height="9" rx="1.5" fill="#2DD4BF"/>
+      <rect x="23" y="13" width="9" height="9" rx="1.5" fill="#2DD4BF"/>
+      <rect x="37" y="13" width="9" height="9" rx="1.5" fill="#FDE047"/>
+      <rect x="51" y="13" width="9" height="9" rx="1.5" fill="#94A3B8"/>
+      <circle cx="88" cy="18" r="12" fill="none" stroke="#99F6E4" stroke-width="2"/>
+      <polyline points="88,11 88,18 93,21" fill="none" stroke="#FEF08A" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <text x="46" y="582" class="layer-t">系统启动与 Switch 泛洪</text>
+    <text x="46" y="604" class="layer-s">bootargs / MDIO / IGMP</text>
+  </g>
+  <line x1="248" y1="570" x2="278" y2="570" stroke="#64748B" stroke-width="2" marker-end="url(#arr-slate)"/>
+
+  <!-- Card 7: Full-width Boot / RCU / MDIO / Multicast -->
+  <g filter="url(#shadow)">
+    <rect x="282" y="506" width="1010" height="128" rx="12" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.6"/>
+    <circle cx="308" cy="532" r="12" fill="#0F766E"/>
+    <text x="308" y="536" text-anchor="middle" class="num">7</text>
+    <text x="330" y="537" class="card-t">dmesg 中的三处隐性底噪：激进 RCU 参数、假 phy@0 拖慢开机、缺 IGMP Querier 组播泛洪</text>
+    <rect x="1166" y="519" width="110" height="24" rx="12" fill="#CCFBF1"/>
+    <text x="1221" y="535" text-anchor="middle" class="pill" fill="#115E59">系统健壮性</text>
+
+    <text x="300" y="566" class="mono" fill="#334155">① rcu_expedited=1 + rcu_nocbs=all 群发 IPI 增抖动，cmdline 残留非法注释字符</text>
+    <text x="300" y="588" class="mono" fill="#334155">② fixed-link 残留 phy@0 扫描空耗约 2.5s 启动时间   ③ br0 mcast_snooping=1 但 mcast_querier=0 → Switch 空闲口持续丢包泛洪</text>
+
+    <rect x="300" y="600" width="974" height="22" rx="5" fill="#CCFBF1"/>
+    <text x="787" y="615" text-anchor="middle" class="pill" fill="#115E59">建议：精简 bootargs 并评估 RCU 参数；删多余 phy@0 节点；无外部 Querier 时开启 br0 multicast_querier=1</text>
+  </g>
+</svg>

@@ -57,6 +57,10 @@ export default defineConfig({
               text: 'RK3576 小核跑不满千兆？一次收发不对称的网络排查',
               link: '/posts/rk3576-stmmac-vlan-tso-700mbps',
             },
+            {
+              text: '嵌入式 Linux 网关排错常被忽略的七个底层细节',
+              link: '/posts/rk3576-linux-net-7-hidden-pitfalls',
+            },
           ],
         },
       ],

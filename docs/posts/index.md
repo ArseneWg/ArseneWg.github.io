@@ -12,4 +12,5 @@
 
 | 发布日期 | 文章标题 | 关键词 |
 | --- | --- | --- |
+| 2026-12-16 | [嵌入式 Linux 网关网络排错中常被忽略的七个底层细节](/posts/rk3576-linux-net-7-hidden-pitfalls) | `RK3576`、`stmmac`、`RGMII`、`Bridge`、`irqbalance`、`UDP GSO`、`RCU` |
 | 2026-12-12 | [RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记](/posts/rk3576-stmmac-vlan-tso-700mbps) | `RK3576`、`stmmac`、`802.1Q VLAN`、`Linux Bridge`、`TSO`、`vlan_features` |
