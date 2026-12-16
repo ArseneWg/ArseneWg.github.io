@@ -364,3 +364,79 @@ cat /sys/kernel/debug/mmc0/ios
 - **对“听起来很合理”的推断，务必补做可证伪的单变量实验**：本次如果停留在“高频 `CMD13` 压垮卡固件”的直觉推论上，就会忽略 `CMD23` 在错误恢复路径的隐患。花几分钟加一次 `msleep` 降频和一次 `card_busy()` 电平打印，直接把真根因翻了出来。
 - **交叉解读 R1 状态字与物理 `DAT0` 引脚**：遇到 `Card stuck in wrong state!` 时，不要把所有 `PRG` 超时一概归结为“卡慢”或“坏卡”。把 `0x900`、`0xe00`、`0xf00`、`0xc00` 与 `card_busy()`（`DAT0` 电平）交叉比对，几秒钟就能切分出“卡内部真忙死锁”“主机少发块停在 `rcv`”“已释放 `DAT0` 但状态位粘滞”三种截然不同的故障模式。
 - **修改核心层默认行为前，先查 `git log` 与 `quirks.h`**：历史改动中注释掉 `card_busy()` 虽解决了当年无 `hrtimer` 的旧问题，却在单核 SoC 上埋下了中断/CPU 空转与 `CMD13` 兼容风险；同时，遇到单张 SD 卡异常时优先检索 `drivers/mmc/core/quirks.h` 与主线提交，往往能直接对照到业界已沉淀的同类硬件边界。
+
+## 延伸：这次日志与源码中容易被忽略的七个底层细节
+
+在定位完 `CMD23` 主线根因之后，回头重新梳理完整串口日志、内核源码改动和示波器波形，还可以挖出 7 个在常规排错中极易漏看、但对嵌入式存储稳定性非常关键的系统级细节：
+
+### `CMD23` 叠加 `card_busy()` 存在写后卡端错误的静默盲区
+
+开启 `CMD23` 后多块写末尾不发 `CMD12`（没有 `stop.resp[0]`），而 SDK 原厂 `card_busy_detect()` 的 `card_busy()` 分支仅读取 `DAT0` 电平，并未填充 `*resp_errs`，退出后也不补发 `CMD13`：
+
+```c
+/* drivers/mmc/core/block.c */
+if (!(card->host->caps2 & MMC_CAP2_NO_SD) && card->host->ops->card_busy) {
+    status = card->host->ops->card_busy(card->host) ?
+         0 : R1_READY_FOR_DATA | R1_STATE_TRAN << 9;
+    if (!status)
+        usleep_range(100, 150);
+} else {
+    ...
+    if (resp_errs)
+        *resp_errs |= status;
+}
+```
+
+结果就是调用方 `mmc_blk_card_busy()` 拿到的 `status` 始终为 `0`。如果老化卡在写编程阶段转入内部写保护（`R1_WP_VIOLATION`）或发生 NAND ECC/控制器异常（`R1_CARD_ECC_FAILED`、`R1_CC_ERROR`），内核完全感知不到，仍会向文件系统返回写入成功。Linux 主线 `drivers/mmc/core/mmc_ops.c` 的 `mmc_busy_status()` 明确用 `if (busy_cmd != MMC_BUSY_IO && host->ops->card_busy)` 排除了普通块 I/O，正是为了守住写后 R1 错误检查。对 SD 卡槽关闭 `CMD23`（恢复 `CMD12` 的 R1 响应）或在 `DAT0` 拉高后补发一次 `CMD13` 检查错误位，才能补齐这个盲区。
+
+### 日志里隐藏的一次静默读恢复（`timeout_ms=100`）
+
+首次 `0xf00` 超时前约 13 秒，原始日志里夹着一条极不起眼的记录：
+
+```text
+[  222.250358] dwmmc_rockchip 20d20000.mmc: card_busy_detect: OK elapsed 737 us, status=0x900, timeout_ms=10000
+[  222.618650] dwmmc_rockchip 20d20000.mmc: card_busy_detect: OK elapsed 11 us, status=0x900, timeout_ms=100
+[  222.665380] dwmmc_rockchip 20d20000.mmc: card_busy_detect: OK elapsed 785 us, status=0x900, timeout_ms=10000
+```
+
+在 `block.c` 中，正常写后等待传 `MMC_BLK_TIMEOUT_MS`（`10000 ms`），写恢复 `mmc_blk_fix_state()` 经 `mmc_set_data_timeout()` 计算出的 SDXC 写超时为 `3000 ms`；**唯一会产生 `timeout_ms=100` 的路径，是 SD 读请求失败后进入 `mmc_blk_mq_rw_recovery() -> mmc_blk_fix_state()`**（`drivers/mmc/core/core.c` 中 SD 读超时上限 `limit_us = 100000`）。由于 `mmc_blk_mq_rw_recovery()` 恢复成功时不输出任何错误日志，这次长达 `368 ms` 的读异常重试在默认日志里完全隐身——说明这张卡在触发 `0xf00` 之前已经存在介质读边缘问题。
+
+### “短时间内两次复位即强踢卡”策略与 2 秒截断的级联风险
+
+部分 IPC 业务分支会在 `mmc_blk_reset()` 中叠加自研看门狗策略（例如“5 分钟内触发两次复位即调用虚拟拔卡卸载设备”）。本次日志显示，第二次 `mmc_blk_reset()` 其实已经完成了 `400 kHz -> 49.5 MHz` 的重新初始化并恢复通信，随后却因命中“5 分钟内两次复位”被直接卸载 `/dev/mmcblk0`，导致正在更新 FAT32 索引的格式化进程瞬间报 `Input/output error` 并留下脏卷。
+
+更隐蔽的风险在于它与 SDK 2 秒超时截断（提交 `c95ecab515064`）的叠加效应：老化卡只要在 5 分钟内偶发两次超过 2 秒的重度 GC，就会连续触发两次复位并被强行踢掉线。此外，实现这类跨复位时间窗口统计时，还需留意三个常见编码细节：避免用无锁 `static` 全局时间戳让 eMMC / SDIO / SD 多个卡槽互相串扰；注意 Linux 开机 `INITIAL_JIFFIES` 初始值位于 `2^32 - 300*HZ` 附近（实测 `get_jiffies_64()` 在开机 361 秒时为 `4295024640`），不应依赖“初值 0 碰巧差值很大”的巧合；重调度卡探测延时应使用 `msecs_to_jiffies()` 而非写死常量 tick。
+
+### 对比平台隐藏的 1 秒底层 `DAT0` 硬超时
+
+对比平台上虽然已把数据读写超时放宽到了数十秒，但底层驱动在每次 `CMD12 (R1b)` 后调用硬件中断等待 `DAT0` 拉高时，仍保留了硬编码的 **`1000 ms`（1 秒）** 上限——实际上只有 RV1103B 2 秒截断的一半。当老化卡出现超过 1 秒的极端 GC 尖峰时，看似“余量更大”的对比平台反而会先在主控驱动层触发 `DAT0` 忙超时。排查超时余量时，必须把核心层超时与主控驱动内部的 `R1b` 忙等待上限一起核对。
+
+### 未配置 `max_current_330` 导致 SDXC 全程运行在 `XPC=0` 省电限流档
+
+在 `drivers/mmc/core/sd.c` 初始化阶段，内核仅当主机声明的可供电流大于 `150 mA` 时才在 `ACMD41` 中置位 `SD_OCR_XPC`（`XPC=1`，允许 SDXC 使用最高约 `0.54 W / 150 mA` 的性能模式）：
+
+```c
+max_current = sd_get_host_max_current(host);
+if (max_current > 150)
+    ocr |= SD_OCR_XPC;
+```
+
+当前两个平台的主控驱动都未给 `mmc->max_current_330` 赋值（默认为 `0`），导致 3.3V High Speed 模式下的 SDXC 卡全程工作在 `XPC=0`（省电限流档，上限 `0.36 W / ~100 mA`）。虽然这不是 `0xf00` 的病因，但在 3.3V 供电充足（≥300 mA）的录像设备上，长期限流会让部分 SDXC 卡降低内部 NAND 并行编程能力，从而放大单次写忙与 GC 耗时尖峰。
+
+### IPC “格式化”本质是全盘预分配与重度写压测，普通 `mkfs.vfat` 难以等价复现
+
+与桌面系统简单的 `mkfs.vfat` 不同，安防 IPC 设备的“格式化”为了避免 7×24 小时循环录像产生 FAT32 碎片并降低掉电损坏 FAT 表的风险，通常会执行一套完整的全盘预分配流程。从本次串口日志可以清楚看到完整的五个阶段：
+
+1. **扩容卡探测**：跨越全盘容量偏移做抽样读写校验，筛查虚标容量卡；
+2. **建立 FAT32 结构**：创建两份 32-bit FAT 表（128GB 卡按 32KB 簇划分，单份 FAT 表约 15MB、共约 385 万个簇项）；
+3. **全盘 `fallocate` 预分配槽位**：提前向文件系统划好固定数量与大小的环形录像槽位（本次日志为 468 个 MP4 槽位 + 210 个图片槽位，几乎铺满整张 118 GiB 空间的 FAT 簇链），后续录像只做定长覆写、不再频繁建删文件；
+4. **槽位头部写零**：遍历 468 个 MP4 槽位写入清零头，防止旧数据干扰；日志中的静默读恢复与首次 `0xf00` 超时正爆发在此阶段；
+5. **并发填充二进制索引文件**：多线程创建并灌写视频与事件索引文件。
+
+因此，遇到 IPC 现场反馈“格式化必败”时，如果在 PC 或板端只跑一次 `mkfs.vfat`（仅写几十 MB 空表）未复现，不能直接判定硬件正常，应使用持续多块顺序/元数据混合写入（如 `dd` / `fio` 配合 `fsync`）才能等价复现。
+
+### 单核 SoC 实时流级联过载与 `SDMMC_CLKEN_LOW_PWR` 自动停钟收益
+
+日志中大量出现的 ISP/AIQ 缓冲不足与音频 `overrun` 告警，严格只在 10 秒与 3 秒的裸 `CMD13` 轮询窗口内爆发，一旦进入 `msleep(60000)` 立刻消失。即便每次 `CMD13` 底层通过中断等待完成，但在单核 Cortex-A7 上每十余微秒高频唤醒一次的中断与调度开销，依然足以把实时音视频流水线挤垮。
+
+同时，示波器波形也印证了 `dw_mmc` 的 `SDMMC_CLKEN_LOW_PWR` 在空闲约 8 个时钟后会自动门控停钟：采用 `card_busy()` 休眠轮询时，在卡内 200ms NAND 峰值编程电流期间 `SDCLK` 全程保持低电平静默；而裸 `CMD13` 紧循环相当于让 `49.5 MHz` 时钟叠加在 NAND 峰值写电流之上持续翻转，对单核负载、EMI 以及 3.3V 电源纹波都更不友好。
