@@ -27,47 +27,21 @@
   </defs>
 
   <rect x="0" y="0" width="1320" height="520" fill="#F8FAFC"/>
-  <text x="28" y="42" class="title">六步排查推理路线：从反直觉现象到内核源码与上游补丁</text>
+  <text x="28" y="42" class="title">六步排查推理路线：从基础日志定量分析到内核源码与上游补丁</text>
 
   <!-- ==================== ROW 1: STEPS 1 -> 2 -> 3 ==================== -->
 
-  <!-- STEP 1: Clean EVB Baseline (Speedometer Gauge Visual) -->
+  <!-- STEP 1: Initial Log & Quantitative Analysis (Bar Drop Chart Visual) -->
   <g filter="url(#cardShadow)">
     <rect x="28" y="66" width="388" height="190" rx="14" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.8"/>
     <circle cx="54" cy="92" r="13" fill="#2563EB"/>
     <text x="54" y="96" text-anchor="middle" class="h-light">1</text>
-    <text x="76" y="97" class="h-label" fill="#1E3A8A">标准 EVB 建基线</text>
-    <rect x="286" y="80" width="114" height="24" rx="12" fill="#EFF6FF"/>
-    <text x="343" y="96" text-anchor="middle" class="pill" fill="#1D4ED8">质疑算力论</text>
-
-    <!-- Visual: Speedometer Gauge + CPU Meter -->
-    <g transform="translate(52, 120)">
-      <path d="M 10 56 A 42 42 0 0 1 94 56" fill="none" stroke="#E2E8F0" stroke-width="8" stroke-linecap="round"/>
-      <path d="M 10 56 A 42 42 0 0 1 88 36" fill="none" stroke="#22C55E" stroke-width="8" stroke-linecap="round"/>
-      <line x1="52" y1="56" x2="80" y2="34" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round"/>
-      <circle cx="52" cy="56" r="4.5" fill="#0F172A"/>
-      <text x="52" y="74" text-anchor="middle" class="mono-xs" fill="#15803D" font-weight="700">940 Mbps</text>
-    </g>
-    <!-- Concise High-Signal Text on Right -->
-    <text x="170" y="142" class="sub-bold" fill="#1E293B">小核 cpu2 仅占 9.5% CPU</text>
-    <text x="170" y="164" class="mono-xs" fill="#475569">同核竞争 16.7% · 降频 938M</text>
-    <rect x="170" y="180" width="222" height="26" rx="6" fill="#DCFCE7"/>
-    <text x="281" y="197" text-anchor="middle" class="pill" fill="#166534">排除 A53 算力不足，转向软件路径</text>
-  </g>
-
-  <line x1="418" y1="161" x2="462" y2="161" stroke="#2563EB" stroke-width="2.8" marker-end="url(#arr-blue)"/>
-
-  <!-- STEP 2: Multi-stream Drop (Visual Bar Chart) -->
-  <g filter="url(#cardShadow)">
-    <rect x="466" y="66" width="388" height="190" rx="14" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.8"/>
-    <circle cx="492" cy="92" r="13" fill="#2563EB"/>
-    <text x="492" y="96" text-anchor="middle" class="h-light">2</text>
-    <text x="514" y="97" class="h-label" fill="#1E3A8A">读 iperf3 判单包开销</text>
-    <rect x="724" y="80" width="114" height="24" rx="12" fill="#FEF2F2"/>
-    <text x="781" y="96" text-anchor="middle" class="pill" fill="#B91C1C">Retr = 0</text>
+    <text x="76" y="97" class="h-label" fill="#1E3A8A">读基础日志做定量分析</text>
+    <rect x="286" y="80" width="114" height="24" rx="12" fill="#FEF2F2"/>
+    <text x="343" y="96" text-anchor="middle" class="pill" fill="#B91C1C">1,511 B/包</text>
 
     <!-- Visual: 1-Stream vs 4-Stream Bar Drop Chart -->
-    <g transform="translate(490, 122)">
+    <g transform="translate(52, 122)">
       <line x1="0" y1="62" x2="106" y2="62" stroke="#94A3B8" stroke-width="1.5"/>
       <rect x="10" y="10" width="32" height="52" rx="4" fill="#3B82F6"/>
       <text x="26" y="7" text-anchor="middle" class="mono-xs" fill="#1D4ED8">767M</text>
@@ -77,10 +51,36 @@
       <text x="76" y="76" text-anchor="middle" class="mono-xs" fill="#475569">4流</text>
       <path d="M 45 18 L 57 30" stroke="#DC2626" stroke-width="2" marker-end="url(#arr-red)"/>
     </g>
-    <text x="614" y="142" class="sub-bold" fill="#B91C1C">零重传下，4 流反而更慢</text>
-    <text x="614" y="164" class="mono-xs" fill="#475569">Cwnd 863K→320K · 迁大核无改善</text>
-    <rect x="614" y="180" width="222" height="26" rx="6" fill="#FEE2E2"/>
-    <text x="725" y="197" text-anchor="middle" class="pill" fill="#991B1B">排除误码/用户态，锁定 TX 单包开销</text>
+    <text x="176" y="142" class="sub-bold" fill="#B91C1C">ifconfig 算出 58.4k 碎包/s</text>
+    <text x="176" y="164" class="mono-xs" fill="#475569">Retr=0 · 4流反降 · Cwnd 收缩</text>
+    <rect x="176" y="180" width="222" height="26" rx="6" fill="#FEE2E2"/>
+    <text x="287" y="197" text-anchor="middle" class="pill" fill="#991B1B">排丢包/限速，直指零 TSO 碎包</text>
+  </g>
+
+  <line x1="418" y1="161" x2="462" y2="161" stroke="#2563EB" stroke-width="2.8" marker-end="url(#arr-blue)"/>
+
+  <!-- STEP 2: Clean EVB Baseline (Speedometer Gauge Visual) -->
+  <g filter="url(#cardShadow)">
+    <rect x="466" y="66" width="388" height="190" rx="14" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.8"/>
+    <circle cx="492" cy="92" r="13" fill="#2563EB"/>
+    <text x="492" y="96" text-anchor="middle" class="h-light">2</text>
+    <text x="514" y="97" class="h-label" fill="#1E3A8A">标准 EVB 建基线</text>
+    <rect x="724" y="80" width="114" height="24" rx="12" fill="#EFF6FF"/>
+    <text x="781" y="96" text-anchor="middle" class="pill" fill="#1D4ED8">验算力上限</text>
+
+    <!-- Visual: Speedometer Gauge + CPU Meter -->
+    <g transform="translate(490, 120)">
+      <path d="M 10 56 A 42 42 0 0 1 94 56" fill="none" stroke="#E2E8F0" stroke-width="8" stroke-linecap="round"/>
+      <path d="M 10 56 A 42 42 0 0 1 88 36" fill="none" stroke="#22C55E" stroke-width="8" stroke-linecap="round"/>
+      <line x1="52" y1="56" x2="80" y2="34" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="52" cy="56" r="4.5" fill="#0F172A"/>
+      <text x="52" y="74" text-anchor="middle" class="mono-xs" fill="#15803D" font-weight="700">940 Mbps</text>
+    </g>
+    <!-- Concise High-Signal Text on Right -->
+    <text x="608" y="142" class="sub-bold" fill="#1E293B">小核 cpu2 仅占 9.5% CPU</text>
+    <text x="608" y="164" class="mono-xs" fill="#475569">同核竞争 16.7% · 降频 938M</text>
+    <rect x="608" y="180" width="222" height="26" rx="6" fill="#DCFCE7"/>
+    <text x="719" y="197" text-anchor="middle" class="pill" fill="#166534">排除 A53 算力不足，转向软件路径</text>
   </g>
 
   <line x1="856" y1="161" x2="900" y2="161" stroke="#2563EB" stroke-width="2.8" marker-end="url(#arr-blue)"/>
@@ -91,8 +91,8 @@
     <circle cx="930" cy="92" r="13" fill="#D97706"/>
     <text x="930" y="96" text-anchor="middle" class="h-light">3</text>
     <text x="952" y="97" class="h-label" fill="#92400E">逐层 ethtool -k 找断点</text>
-    <rect x="1152" y="80" width="124" height="24" rx="12" fill="#FFFBEB"/>
-    <text x="1214" y="96" text-anchor="middle" class="pill" fill="#B45309">1,511 B/包</text>
+    <rect x="1144" y="80" width="132" height="24" rx="12" fill="#FFFBEB"/>
+    <text x="1210" y="96" text-anchor="middle" class="pill" fill="#B45309">DMA/防火墙正常</text>
 
     <!-- Visual: 3-Layer ON/OFF Toggle Switches -->
     <g transform="translate(924, 120)">
@@ -113,7 +113,7 @@
       <text x="78" y="68" text-anchor="middle" class="mono-xs" fill="#FFFFFF">ON</text>
     </g>
     <text x="1050" y="142" class="sub-bold" fill="#92400E">关键告警：off [requested on]</text>
-    <text x="1050" y="164" class="mono-xs" fill="#475569">DMA/防火墙正常；TX 全为 1514B 碎包</text>
+    <text x="1050" y="164" class="mono-xs" fill="#475569">br0 缺 SG → 直查 eth0.200 全 off</text>
     <rect x="1050" y="180" width="224" height="26" rx="6" fill="#FEF3C7"/>
     <text x="1162" y="197" text-anchor="middle" class="pill" fill="#92400E">断点锁定在 eth0 ↔ eth0.200 边界</text>
   </g>
@@ -156,7 +156,7 @@
     <rect x="466" y="306" width="388" height="190" rx="14" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.8"/>
     <circle cx="492" cy="332" r="13" fill="#4F46E5"/>
     <text x="492" y="336" text-anchor="middle" class="h-light">5</text>
-    <text x="514" y="337" class="h-label" fill="#312E81">4 跳逆查内核源码</text>
+    <text x="514" y="337" class="h-label" fill="#312E81">四步逆查内核源码</text>
     <rect x="720" y="320" width="118" height="24" rx="12" fill="#EEF2FF"/>
     <text x="779" y="336" text-anchor="middle" class="pill" fill="#3730A3">闭环收发差</text>
 
