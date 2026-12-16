@@ -1,83 +1,65 @@
 ---
 title: RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记
-description: 从“绑小核收包 900Mbps、发包只有 700Mbps”的现象出发，完整演示如何基于初始反馈拆解假设、精读 iperf3 / ethtool / ifconfig 原始输出与 PPS 算术，并 4 跳逆查 Linux 6.1 源码定位 stmmac 缺失 vlan_features 与 DWMAC 5.10a 硬件 VLAN TSO 约束。
+description: 从一线抛来的一段现象描述与几条测试命令出发，不带事后上帝视角，按真实排错顺序逐轮分析 EVB 基线、iperf3、ethtool -k、ifconfig -a 与内核源码，一步步定位 Linux 6.1 stmmac 缺失 vlan_features 与 DWMAC 5.10a 硬件 VLAN TSO 约束。
 ---
 
 # RK3576 小核跑不满千兆？一次收发不对称的 Linux 网络排查手记
 
-在一台基于 RK3576（Linux 6.1）的嵌入式网关设备上测试千兆以太网时，出现了一个颇有迷惑性的现象：网卡中断放在大核上，双向稳跑 **900+ Mbps**；可一旦把中断固定到 Cortex-A53 小核并锁死满频，收包依然 **900 Mbps**，发包却停在 **700 Mbps**。
+排查底层网络性能问题时，事后复盘很容易写成“早知道是某处驱动漏配”的上帝视角。但真实的现场往往相反——一开始摆在面前的，只有对方发来的一两句话、几条命令和一组看似合情合理的测速数字。
 
-这篇文章不按事后“上帝视角”直接抛答案，而是完整还原一次底层排错的真实推理过程：**拿到现象后如何做初步分析与假设拆解、为什么敲每一条命令、怎样从 `iperf3` / `ethtool` / `ifconfig` 输出里做定量计算，以及如何顺着线索 4 跳逆查内核源码并避开隐藏的硬件约束**。
+这篇文章严格按**真实排错时的第一视角**展开：从最初收到的极有限反馈出发，每一轮只根据手头已有的命令输出做判断、排除猜想、决定下一条该敲什么命令，直到一层层揭开隐藏在设备里的虚拟网络拓扑、Linux 6.1 内核源码根因以及芯片硬件约束。
 
 ::: tip 零基础导读
-如果对文中涉及的 **LAN / WAN、802.1Q VLAN 打 Tag、Trunk / Access、Linux 网桥（`br0`）、软中断、SG / TSO / GSO / GRO 硬件卸载** 还不熟悉，建议先阅读配套图解入门篇：[《零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载》](/posts/linux-networking-basics-illustrated)。
+如果对文中陆续出现的 **LAN / WAN、802.1Q VLAN 打 Tag、Trunk / Access、Linux 网桥（`br0`）、软中断、SG / TSO / GSO / GRO 硬件卸载** 还不熟悉，建议先阅读配套图解入门篇：[《零基础图解 Linux 网络核心概念：从 LAN/WAN、VLAN、网桥到 TSO/SG 硬件卸载》](/posts/linux-networking-basics-illustrated)。
 :::
 
-## 硬件拓扑与复现流程
+## 问题起点：最初收到的现象与测试命令
 
-先交代清楚设备的完整软硬件环境与复现步骤，确保后续每一步分析都建立在清晰的数据流之上。
+问题最初的反馈非常简短，来自一台基于 RK3576（4×Cortex-A53 小核 `cpu0~3` + 4×Cortex-A72 大核 `cpu4~7`，Linux 6.1）的嵌入式设备：
 
-### 硬件连接与板端接口栈
+> “测试千兆以太网（GMAC0，`eth0`）时发现：网卡中断落在大核上，双向测速都能到 900Mbps；一旦把中断绑到小核上，就算把大小核和内存全锁满频，收包还能到 900Mbps，发包却只有 700Mbps。这是小核的性能限制吗？”
 
-- **主控与网卡**：RK3576（4×Cortex-A53 小核 `cpu0~3` + 4×Cortex-A72 大核 `cpu4~7`，Linux 6.1）；千兆网口 `eth0` 对应 GMAC0（`stmmac` 驱动，单硬件收发队列、单中断）。
-- **外部交换机拓扑**：典型的 **单口 Trunk 双 VLAN（Router-on-a-Stick）** 架构——`eth0` 通过 RGMII 1Gbps 固定速率接入外部 Switch 的 Trunk 口；Switch 内部划分 WAN（Access VLAN 100，接上联路由器）和 LAN（Access VLAN 200，其中 1 个下行口直连千兆测试 PC `192.168.10.100`）。
-- **板端虚拟接口**：内核在 `eth0` 上拆出 `eth0.100`（WAN，独立路由）和 `eth0.200`（LAN）；为统一有线与无线局域网，系统将 `eth0.200` 与无线 AP 接口 `wlan0 / wlan1` 一并加入软件网桥 `br0`，并将网关 LAN 地址 `192.168.10.2/24` 配在 `br0` 上。
-
-![RK3576 网关硬件连接与 iperf3 测试拓扑](/images/rk3576-test-topology.svg)
-
-### 复现步骤与初始现象
-
-1. 在接在 Switch LAN 下行口的测试 PC（`192.168.10.100`）启动服务端：`iperf3 -s`。
-2. 在 RK3576 板端停用 `irqbalance` 防止中断迁移，查出 `eth0` 中断号并固定到目标核，同时将大小核簇和内存频域（DMC）全部锁定在 `performance` 满频：
+随反馈附带的只有复现命令（对端千兆测试 PC 地址为 `192.168.10.100`，已启动 `iperf3 -s`）：
 
 ```bash
-# 如运行了 irqbalance，先停用避免中断漂移（如 killall irqbalance）
+# 1. 停用 irqbalance（防止中断迁移），查出 eth0 中断号并绑到小核 cpu2（对照组绑大核 cpu4）
 grep eth0 /proc/interrupts
-
-# 将 GMAC0 中断绑到小核 cpu2（对照组改为 4），并锁定全部频域满频
 echo 2 > /proc/irq/<IRQ>/smp_affinity_list
+
+# 2. 将小核簇、大核簇与内存频域（DMC）全部锁到 performance 满频
 echo performance > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 echo performance > /sys/devices/system/cpu/cpufreq/policy4/scaling_governor
 echo performance > /sys/devices/platform/dmc/devfreq/dmc/governor
+
+# 3. 测板端发包（TX）与板端收包（RX）
+iperf3 -c 192.168.10.100       # 开发板 -> PC：约 700 Mbps
+iperf3 -c 192.168.10.100 -R    # PC -> 开发板：可达 900 Mbps
 ```
 
-3. 在板端执行双向吞吐测试：
+注意，**在这一刻我们手里的信息就只有这么多**——只知道芯片是 RK3576、GMAC0 单硬件队列单中断、测试结果“大核双向 900M，小核收 900M / 发 700M”，并不知道这台设备上面还配了哪些虚拟网口、网桥或外部交换机。
 
-```bash
-# 板端发包 TX（开发板 -> PC）：iperf3 -> br0 -> eth0.200 -> eth0 -> Switch -> PC
-iperf3 -c 192.168.10.100
+## 初步分析：从这几条命令与现象能推出什么？
 
-# 板端收包 RX（PC -> 开发板）：PC -> Switch -> eth0 -> eth0.200 -> br0 -> iperf3
-iperf3 -c 192.168.10.100 -R
-```
+拿到有限信息后，先不猜结论，而是把已有事实拆透：
 
-实测出现明显的方向不对称：
+- **排除动态降频**：RK3576 有两套独立 `cpufreq` 策略（`policy0` 管 A53 小核簇，`policy4` 管 A72 大核簇），两者连同内存 `dmc` 都已锁到 `performance` 仍卡在 700Mbps；
+- **排除物理千兆协商与对端瓶颈**：中断绑大核时双向稳跑 900+ Mbps，说明网线速率协商与对端 PC 均无短板；
+- **抓出最反常的切入点（收发不对称）**：在 Linux 网络栈里，同等吞吐下通常**收包（RX）比发包（TX）更消耗单核 CPU**。既然小核连更重的收包都能稳跑 900Mbps，说明 DDR / 总线带宽充裕，也直接动摇了“A53 绝对跑不满千兆”的直觉。
 
-- **中断绑在大核 `cpu4`**：TX 与 RX 双向均稳跑 **900+ Mbps**；
-- **中断绑在小核 `cpu2`**：**RX 依然 900 Mbps**，但 **TX 停在 700 Mbps**，锁满频后无任何改善。
+围绕“**为什么偏偏是小核 + 发包（TX）方向慢**”，我们列出 4 个互相独立的候选假设，并定下第一轮排查动作：
 
-## 初步分析：拆解假设并制定排查路线
-
-动手查日志之前，先把初始现象里已经包含的硬信息提炼出来，收窄边界：
-
-- **排除动态降频**：RK3576 有两套独立 `cpufreq` 策略（`policy0` 管小核簇与总线，`policy4` 管大核簇），两者连同 `dmc` 均已锁满 `performance` 仍卡在 700Mbps；
-- **排除协商与对端瓶颈**：切大核双向 900+ Mbps，说明千兆物理协商与测试 PC 正常；
-- **抓出最关键的切入点（收发不对称）**：在 Linux 网络栈中，同等带宽下通常**收包（RX）比发包（TX）更消耗单核 CPU**。小核连更重的收包都能稳跑 900Mbps，直接动摇了“A53 算力绝对带不动千兆”的第一直觉。
-
-围绕“**为何仅在中断绑小核 + 发包（TX）方向受限**”，我们将所有可能原因收敛为 4 个独立、可证伪的候选假设，并定下验证路线：
-
-| 候选假设 | 合理怀疑依据 | 验证手段 | 证伪 / 锁定判据 |
+| 候选假设 | 合理依据 | 第一轮验证动作 | 证伪 / 推进判据 |
 | --- | --- | --- | --- |
-| **假设 1**：A53 微架构算力或核间调度开销 | DTS 中 A53 `capacity-dmips-mhz = 485`（512KB L2），不足 A72 `1024`（1MB L2）的一半；单队列单中断下可能发生同核撞车或跨簇缓存迁移 | 同款 RK3576 干净 EVB 建基线（测大小核、同核竞争、跨簇发包与动态降频） | 若干净 EVB 小核 CPU 占用极低且稳跑 940Mbps，**证伪假设 1** |
-| **假设 2**：物理层仅 TX 方向误码丢包 | RX 正常不代表 RGMII TX 延时无边缘误码，偶发重传会把 TCP 拉低到 700Mbps | 故障板跑 `iperf3`，观察 `Retr`（重传）列 | `Retr = 0` 即**证伪假设 2** |
-| **假设 3**：单流被 TSQ 或 TX 合并延迟限速 | 小核回收 TX 描述符略慢叠加 `stmmac` 合并等待，可能卡出单流发送空泡 | 故障板对比单流与 `-P 4` 4 流并发 | 若 `-P 4` 拉高总速则证实；若 4 流反降则**证伪假设 3** |
-| **假设 4**：TX 路径额外开销或硬件卸载失效 | 发包经 `br0 -> eth0.200 -> eth0`，若存在软件刷 Cache、防火墙过滤或 TSO/CSUM 失效，单包成本会放大数倍，小核先满载 | 前三项排除后，查 `dma-coherent`、Netfilter、逐层 `ethtool -k` 与 `ifconfig -a` 计数 | 定位具体失效层与放大每包开销的机制 |
+| **假设 1**：A53 算力差距、同核撞车或跨簇开销 | DTS 中 A53 `capacity-dmips-mhz = 485`（512KB L2），不足 A72 `1024`（1MB L2）的一半；单中断下 `iperf3` 与软中断可能抢同一颗核，或大核发包 + 小核回收带来跨簇缓存迁移 | 拿同款 RK3576 干净标准 EVB 建基线（测同核、跨簇、4 流与降频） | 若干净 EVB 小核低占用稳跑 940Mbps，**淘汰假设 1** |
+| **假设 2**：物理层仅 TX 方向误码丢包 | RX 正常不能保证 TX 无误码，偶发重传会把 TCP 压到 700Mbps | 故障板跑 `iperf3` 盯紧 `Retr`（重传）列 | `Retr = 0` 即**淘汰假设 2** |
+| **假设 3**：单条 TCP 流被 TSQ 或 TX 合并延迟限速 | 小核回收 TX 描述符略慢叠加驱动合并延迟，可能拉不满单流 | 故障板对比单流与 `-P 4` 4 流并发 | 若 `-P 4` 提速则证实；若反降则**淘汰假设 3** |
+| **假设 4**：TX 软件发包路径有异常额外开销 | 若故障板发包路径上存在软件刷 Cache、防火墙规则或硬件卸载失效，单包开销会放大数倍，小核率先打满 | 前三项淘汰后，顺路由查出实际出口，核查 DMA、防火墙与卸载状态 | 定位具体消耗 CPU 的软件环节 |
 
-接下来严格按这张路线图逐个验证。
+按这张表，我们分头推进两件事：自己找一块干净的 RK3576 EVB 摸底，同时让现场跑一组 `taskset` + `-P 4` 定向压测。
 
-## 验证假设 1：干净 EVB 基线测出 A53 真实上限
+## 干净 EVB 基线：先淘汰假设 1（小核算力）
 
-找来一块同款 RK3576 标准 EVB（`eth1` 直连千兆 PHY，`dma-coherent` 与硬件 TSO 正常开启，**无 VLAN 与网桥**），停掉 `irqbalance`，对照测试大核/小核、同核竞争（`taskset -c 2`）、跨簇发包（`taskset -c 4`）、4 流并发及默认动态降频，并统计 `/proc/stat` 5 秒精确 `sy / si` 占用：
+手头这块 RK3576 标准 EVB（`eth1` 直连千兆 PHY，`dma-coherent` 与硬件 TSO 正常开启，无复杂虚拟网络配置），停掉 `irqbalance` 后实测 5 组关键对照，并采样 `/proc/stat` 中断核精确 `sy / si` 占用：
 
 | 测试场景（RK3576 标准 EVB） | 中断核 | 调频策略 | 压测进程绑定 | TX 带宽 | TCP 重传 | 中断核 CPU 占用（5s） |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -87,7 +69,7 @@ iperf3 -c 192.168.10.100 -R
 | 小核 4 流并发 | 小核 `cpu2` | `performance` | `-P 4` | **`945 Mbps`** | `0` | **`cpu2: 11.8% (si=11.0%)`** |
 | 小核默认调频 | 小核 `cpu2` | `schedutil + ondemand` | 不绑 | **`938 Mbps`** | `0` | `cpu2: 19.1% (si=18.2%)`（1.416GHz / DDR 528MHz） |
 
-::: details 展开查看完整 10 组标准 EVB 基线测试数据（含 RX 方向与跨核对照）
+::: details 展开查看完整 10 组标准 EVB 基线数据（含 RX 与跨簇对照）
 
 | 用例 | 中断核 | 调频策略 | 方向 | 压测进程绑定 | 实测带宽 | TCP 重传 | 中断核 CPU 占用（5s 采样） |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -104,13 +86,13 @@ iperf3 -c 192.168.10.100 -R
 
 :::
 
-结果一目了然：小核 `cpu2` 跑满 **940 Mbps TX 仅占用 9.5% CPU**；故意挤在同核也只占 `16.7%`（同期同核 RX 占 `34.4%`，正好印证收包比发包更吃 CPU）；跨簇大核发包更只有 `8.5%`。
+这组数据非常干脆：单颗 A53 小核跑满 **940 Mbps TX 仅占用 9.5% CPU**，故意同核竞争才占 `16.7%`（同时同核 RX 占 `34.4%`，印证收包确实更吃 CPU），跨簇大核发包更只占 `8.5%`，不锁频也能跑 `938 Mbps`。
 
-**结论：假设 1 证伪。** RK3576 小核承载千兆发包有数倍算力余量，异常一定出在故障网关板自身的链路或软件路径中。
+**阶段结论：淘汰假设 1。** RK3576 小核算力至少有 5~10 倍余量，瓶颈一定在故障板自身。
 
-## 验证假设 2 与假设 3：从 `iperf3` 日志锁定“单包开销”
+## 现场 `iperf3` 定向压测：淘汰假设 2 与假设 3
 
-回到故障网关板（中断固定在 `cpu2`，压测前后台服务约占 `cpu2` 20% 算力），用 `taskset` 分别把 `iperf3` 绑在 `cpu2 / cpu3 / cpu4` 并对比单流与 4 流（`-P 4`）。先看最能说明问题的两段原始输出：
+紧接着现场传回了定向压测日志（中断仍固定在 `cpu2`，压测前后台服务约占 `cpu2` 20% 算力）。先看其中最关键的两段原始输出：
 
 ```text
 # 大核单流：taskset -c 4 iperf3 -c 192.168.10.100
@@ -127,20 +109,20 @@ iperf3 -c 192.168.10.100 -R
 [SUM]   0.00-1.00   sec  67.1 MBytes   563 Mbits/sec    0
 ```
 
-4 组定向测试汇总如下：
+4 组 `taskset` 对比结果汇总如下：
 
-| 测试命令（中断固定在 `cpu2`） | 实测带宽 | `Retr` | 单流 `Cwnd` | 判读结论 |
+| 现场测试命令（中断固定在 `cpu2`） | 实测带宽 | `Retr` | 单流 `Cwnd` | 直接读出的判据 |
 | --- | --- | --- | --- | --- |
-| `taskset -c 4 iperf3 -c 192.168.10.100`（大核单流） | `706 ~ 767 Mbps` | `0` | `822 ~ 863 KB` | 避开 `cpu2` 抢占后略高于默认 `700 Mbps`；**`Retr=0` 证伪假设 2** |
-| `taskset -c 3 iperf3 -P 4 -c 192.168.10.100`（小核 4 流） | `568 Mbps` | `0` | `298 ~ 327 KB` | 4 流总速不升反降，**证伪假设 3** |
-| `taskset -c 4 iperf3 -P 4 -c 192.168.10.100`（大核 4 流） | `563 Mbps` | `0` | `279 ~ 325 KB` | 进程迁大核无收益，排除用户态算力瓶颈 |
-| `taskset -c 2 iperf3 -P 4 -c 192.168.10.100`（同中断核 4 流） | `502 Mbps` | `0` | `151 ~ 270 KB` | 抢占 `cpu2` 后吞吐再掉 60Mbps，证明 `cpu2` 已满载 |
+| `taskset -c 4 iperf3 -c 192.168.10.100`（大核单流） | `706 ~ 767 Mbps` | `0` | `822 ~ 863 KB` | 避开 `cpu2` 抢占后略高于 `700M`；**`Retr=0` 淘汰假设 2** |
+| `taskset -c 3 iperf3 -P 4 -c 192.168.10.100`（小核 4 流） | `568 Mbps` | `0` | `298 ~ 327 KB` | 4 流总速不升反降，**淘汰假设 3** |
+| `taskset -c 4 iperf3 -P 4 -c 192.168.10.100`（大核 4 流） | `563 Mbps` | `0` | `279 ~ 325 KB` | 进程迁大核无收益，排除用户态瓶颈 |
+| `taskset -c 2 iperf3 -P 4 -c 192.168.10.100`（同核 4 流） | `502 Mbps` | `0` | `151 ~ 270 KB` | 抢占 `cpu2` 后再掉 60Mbps，确认 `cpu2` 已满载 |
 
-**怎么读出背后的核心指纹？** 零重传下“1 流跑 767M、4 流反而跌到 563M”，直指**单包固定开销过高**：从 `Cwnd` 列可见，4 流把每条流的窗口从 `863 KB` 切碎到 `279 ~ 325 KB`，发包更分散、返回 ACK 更难合并，传输同等字节需要触发更多次包处理与软中断，已饱和的 `cpu2` 只好把总吞吐往下让。
+**从这几行日志读出的核心信号**：在零重传的前提下，从 1 流加到 4 流总吞吐反而从 `767 Mbps` 跌到 `563 Mbps`。结合 `Cwnd` 列（从 `863 KB` 收缩到 `279 ~ 325 KB`），说明 4 条流把发送切得更零散、ACK 更难合并，传输同等数据需要经过更多次包处理与软中断——这正是**TX 单包固定开销过高**的典型指纹。
 
 ::: details 实用技巧：在无 mpstat 的嵌入式镜像中精确采样每核 hi / si
 
-很多 Buildroot / BusyBox 镜像没有 `mpstat`，且精简版 `top` 常把 `sy / hi / si` 合并显示。可直接对 `/proc/stat` 做 3 秒差值（兼容 `sh` 与 `bash`）：
+部分 Buildroot / BusyBox 镜像没有 `mpstat`，且精简版 `top` 常合并显示 `sy / hi / si`。可直接用 `/proc/stat` 做 3 秒差值（兼容 `sh` 与 `bash`）：
 
 ```bash
 cat /proc/stat > /tmp/s1; sleep 3
@@ -153,31 +135,31 @@ rm -f /tmp/s1
 
 :::
 
-**结论：假设 2、假设 3 证伪，嫌疑全部收敛至假设 4。**
+**阶段结论：淘汰假设 2 与假设 3，嫌疑唯一聚焦在假设 4（TX 路径单包开销异常）。** 嵌入式 Linux 上能把发包单包开销放大数倍的头号嫌疑只有 3 个：`dma-coherent` 缺失、防火墙钩子（`br_netfilter` / `iptables`）、以及网卡硬件卸载失效。我们立刻请现场确认实际出口网口并回传这 3 项输出。
 
-## 深挖假设 4：精读 `ethtool` 与 `ifconfig`，定位卸载断点
+## 顺路由查出口：`ethtool -k` 牵出 `br0` 与 `off [requested on]`
 
-围绕**假设 4**，在 `br0 -> eth0.200 -> eth0` 路径上能够成倍放大每包开销的嫌疑只有三类：DMA Cache 同步、Netfilter 防火墙钩子、硬件卸载失效。按“从快到慢”逐项过筛：
+现场先查路由发现，业务 IP 并不在物理口 `eth0` 上，而是挂在软件网桥 **`br0`** 上；随后传回了 3 项核查输出：
 
 ```bash
-# 1. 查 dma-coherent（节点存在，硬件缓存一致性已开启，排除软件刷 Cache）
+# 1. GMAC0 设备树 dma-coherent 存在 -> 排除软件刷 Cache
 ls -l /proc/device-tree/ethernet@2a220000/dma-coherent
+# -r--r--r-- 1 root root 0 ... dma-coherent
 
-# 2. 查网桥 Netfilter 与 iptables（未加载 br_netfilter，iptables 仅 7 行空表）
+# 2. 未加载 br_netfilter，iptables 仅 7 行空表 -> 排除防火墙开销
 sysctl net.bridge.bridge-nf-call-iptables 2>/dev/null
 iptables-save 2>/dev/null | wc -l
+# 7
 
-# 3. 对比物理口 eth0 与业务出口 br0 的卸载状态
+# 3. 对比物理口 eth0 与实际业务出口 br0 的硬件卸载状态
 ethtool -k eth0 | grep -E "tcp-segmentation|tx-checksumming|rx-checksumming|generic-"
 ethtool -k br0  | grep -E "tcp-segmentation|tx-checksumming|rx-checksumming|generic-"
 ```
 
-### 从 `ethtool -k` 的 `off [requested on]` 抓出异常信号
-
-第 3 条命令立刻露出破绽：
+第 3 条命令的输出立刻抓到了第一条实质性异常：
 
 ```text
-# 物理口 eth0：收发硬件卸载全部正常开启
+# eth0（物理网卡）：收发卸载全开
 rx-checksumming: on
 tx-checksumming: on
 tcp-segmentation-offload: on
@@ -185,7 +167,7 @@ tcp-segmentation-offload: on
 generic-segmentation-offload: on
 generic-receive-offload: on
 
-# 业务出口 br0：TSO 与 GSO 被关闭，且标记为 [requested on]
+# br0（业务出口）：TSO 与 GSO 均被关闭，且后面带着 [requested on]
 rx-checksumming: off [fixed]
 tx-checksumming: on
 tcp-segmentation-offload: off
@@ -194,32 +176,39 @@ generic-segmentation-offload: off [requested on]
 generic-receive-offload: on
 ```
 
-读 `ethtool -k` 重点看方括号注释：`off [fixed]` 是设备类型天生不支持，而 **`off [requested on]` 代表软件层希望开启，但内核在做特性依赖检查时发现底层缺条件，强行将其关闭**。
+**怎么读这个输出？** 重点在于区分方括号里的注解：`off [fixed]` 代表设备类型天生不支持，而 **`off [requested on]` 说明上层希望开启，但内核检查依赖条件时发现底层不满足，强行将其关闭**。
 
-试着强开 `br0` 并查看其成员口：
+为了看清 `br0` 下面到底挂了哪些接口、实际发出去的包有多大、以及内核为什么拒绝开启 TSO，我们紧接着让现场回传 3 条命令的输出：`ifconfig -a`、`ip link show master br0` 和 `ethtool -K br0 sg on gso on tso on`。
 
-```bash
-ethtool -K br0 sg on gso on tso on
-ip link show master br0
-```
+## 还原网络拓扑：从 `ip link` 与 `ifconfig -a` 算出 5 条定量结论
+
+这一批日志回传之后，设备的真实网络全貌和流量量化特征才第一次完整摆在眼前。
+
+### 先看 `ip link`、`ethtool -K` 与真实拓扑
 
 ```text
-# 1) 内核拒绝开启，且额外暴露出 tx-scatter-gather (SG) 也被强关
+# 1) br0 下挂了 1 个 802.1Q VLAN 子接口 + 2 个无线 AP 接口
+# ip link show master br0
+4: eth0.200@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
+9: wlan0:         <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
+11: wlan1:        <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
+
+# 2) 手动开启 br0 卸载被内核拒绝，同时暴露出 tx-scatter-gather (SG) 也被强关
+# ethtool -K br0 sg on gso on tso on
 Actual changes:
 tx-scatter-gather: off [requested on]
 tx-generic-segmentation: off [requested on]
 tx-tcp-segmentation: off [requested on]
 Could not change any device features
-
-# 2) br0 下挂 1 个有线 VLAN 子接口 + 2 个无线 AP 接口
-4: eth0.200@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
-9: wlan0:         <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
-11: wlan1:        <BROADCAST,MULTICAST,UP,LOWER_UP> ... master br0
 ```
 
-### 从一份 `ifconfig -a` 输出里算出 5 条关键结论
+结合现场补充的外部交换机接线（`eth0` 通过 RGMII 1Gbps 接入 Switch Trunk 口，Switch 划分 WAN VLAN 100 接上联路由器、LAN VLAN 200 下行口接测试 PC `192.168.10.100`），这台设备隐藏在背后的完整网络拓扑终于浮出水面——一个典型的 **单口 Trunk 双 VLAN（Router-on-a-Stick）+ 有线/无线二层网桥** 架构：
 
-接着抓一份压测后的 `ifconfig -a` 原始计数，做一次定量核实：
+![RK3576 网关硬件连接与 iperf3 测试拓扑](/images/rk3576-test-topology.svg)
+
+### 再精读 `ifconfig -a` 原始计数：算出 5 条关键结论
+
+同一批传回的 `ifconfig -a` 核心接口输出如下：
 
 ```text
 br0       Link encap:Ethernet  HWaddr 02:00:00:10:00:02
@@ -252,23 +241,23 @@ wlan0     UP BROADCAST RUNNING MULTICAST  MTU:1500
           RX packets:0 ...   TX packets:0 ...
 ```
 
-从这份平平无奇的输出里，5 步就能算出完整量化证据：
+从这份基础命令输出里，按 5 步心算可以直接拿到完整量化依据：
 
-- **异常计数清零**：各接口 `errors / dropped / overruns / carrier / collisions` 全为 `0`，排除队列溢出与载波抖动；
-- **三层 1:1 透传、无旁路干扰**：`br0`（`2,304,809`）≈ `eth0.200`（`2,304,871`）≈ `eth0`（`2,304,985`），且 `eth0.100` 收包与 `wlan0 / wlan1` 收发全为 `0`；
-- **平均包长直验零 TSO**：`TX bytes ÷ TX packets` 在三层接口上分别是 `1,511.2 B`、`1,511.1 B`、`1,511.1 B`。标准以太网 `1500B MTU + 14B 头 = 1514B` 满帧（混入少量 66B 控制包后约 `1511B`），直接印证 **3.2 GiB 流量全程没有任何包走过 64KB 硬件 TSO**；
-- **带宽换算每秒发包数（PPS），量化 40 倍差距**：
-  - 受限在 `706 Mbps` 时：`706,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 58,400 包/秒`
-  - 无 TSO 推满 `900 Mbps` 时：`900,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 74,500 包/秒`
+- **异常计数全为 `0`**：所有接口 `errors / dropped / overruns / carrier / collisions` 均是 `0`，排除队列溢出（`txqueuelen:1000` 未溢出）与载波抖动；
+- **三层 1:1 透传、无其他业务干扰**：`br0`（`2,304,809`）≈ `eth0.200`（`2,304,871`）≈ `eth0`（`2,304,985`），且 `eth0.100` 收包为 `0`、`wlan0 / wlan1` 收发全 `0`；
+- **平均包长直验零 TSO**：用 `TX bytes ÷ TX packets` 一除，三层接口依次为 `1,511.2 B`、`1,511.1 B`、`1,511.1 B`。标准以太网 `1500B MTU + 14B 头 = 1514B` 满帧（混入少量 66B 控制帧后均值约 `1511B`），直接印证 **3.2 GiB 压测流量全程没有任何大包走过 64KB 硬件 TSO**；
+- **带宽换算每秒发包速率（PPS），量化 40 倍开销差距**：
+  - 受限于 `706 Mbps` 时：`706,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 58,400 包/秒`
+  - 无 TSO 推到 `900 Mbps` 时：`900,000,000 bit/s ÷ 8 ÷ 1,511 B ≈ 74,500 包/秒`
   - 开启 64KB 硬件 TSO 跑满 `940 Mbps` 时：`940,000,000 bit/s ÷ 8 ÷ 65,536 B ≈ 1,793 次/秒`（约 `1,800 次/秒`）
   - 两端相差 `74,500 ÷ 1,800 ≈ 41 倍`；
-- **RX 侧交叉验真（ACK 与 18 字节 L2+VLAN 头差）**：
-  - `br0` / `eth0.200` 均 `4,119,509 ÷ 78,800 ≈ 52.3 B/包`，正好是 PC 回传的纯 TCP ACK（`20B IPv4 + 32B 含时间戳 TCP 头 = 52B`，每约 29 发包回 1 ACK）；
-  - `eth0` 与 `eth0.200` 的 `RX bytes` 差 `(5,537,979 - 4,119,509) ÷ 78,800 = 18.0 B/包`，严丝合缝等于 **`14B 以太网头 + 4B 802.1Q VLAN Tag`**（`stmmac` 收包统计含 L2+VLAN 头，`vlan_do_receive()` 剥掉 18B 头后统计 `skb->len`）。
+- **RX 侧计数交叉验真**：
+  - `br0` 与 `eth0.200` 的 `RX bytes ÷ RX packets` = `4,119,509 ÷ 78,800 ≈ 52.3 B/包`，正好是 PC 回传的纯 TCP ACK（`20B IPv4 + 32B 含时间戳 TCP 头 = 52B`，平均每发约 29 包回 1 ACK）；
+  - `eth0` 与 `eth0.200` 的 `RX bytes` 差 `(5,537,979 - 4,119,509) ÷ 78,800 = 18.0 B/包`，严丝合缝等于 **`14B 以太网头 + 4B 802.1Q VLAN Tag`**（`stmmac` 驱动收包统计含 L2+VLAN 头，`vlan_do_receive()` 剥除 18B 头后统计 `skb->len`）。
 
-### 顺藤摸瓜查下层：锁定 `eth0.200` 断点
+### 锁定下一条命令：直查 `eth0.200`
 
-`br0` 的 `SG / TSO` 依赖成员口继承；无线口 `wlan0 / wlan1` 不支持 `SG` 属常态，因此断点必然出在有线成员口 `eth0.200` 上。一查 `ethtool -k eth0.200`，果然如此：
+既然 `ethtool -K br0` 暴露出 `br0` 拿不到 `SG`，而 `br0` 的成员口只有 `wlan0 / wlan1`（无线口无 `SG` 属常态）和 **`eth0.200`**，那么断点只可能卡在 `eth0.200` 上。立刻让现场执行 `ethtool -k eth0.200`，回传日志立刻明确了故障边界：
 
 ```text
 # ethtool -k eth0.200 | grep -E "scatter|segmentation|checksum"
@@ -282,11 +271,11 @@ tcp-segmentation-offload: off
 generic-segmentation-offload: off [requested on]
 ```
 
-至此断点被精确钉死在 **`eth0`（全 `on`）↔ `eth0.200`（TX 卸载全 `off [requested on]`）** 之间。需要留意一个细节：上层 `br0` 虽然表面显示 `tx-checksumming: on`（网桥默认保留 `NETIF_F_HW_CSUM`），但报文出桥进入 `eth0.200` 时，内核发送路径 `validate_xmit_skb()` 发现下层无硬件校验和能力，仍会在此处回退为 CPU 软件计算。小核因此同时背上了“约 40 倍碎包 + 逐包 CPU 软件校验和”两副重担。
+断点就此锁定在 **`eth0`（全 `on`）↔ `eth0.200`（TX 卸载全 `off [requested on]`）** 这一层边界。顺带解开前文 `br0` 的一个表面矛盾：虽然 `br0` 显示 `tx-checksumming: on`（网桥默认保留 `NETIF_F_HW_CSUM`），但报文出桥进入 `eth0.200` 时，内核发送路径 `validate_xmit_skb()` 发现下层无硬件校验和能力，仍会在此处回退为 CPU 软件计算。小核因此同时背上了“约 40 倍碎包 + 逐包 CPU 软件校验和”两副重担。
 
-### 插曲警示：为何“拆掉 `br0` 回到 900Mbps”是个误导假象？
+### 插曲：为什么“拆掉 `br0` 回到 900Mbps”不能归咎于网桥？
 
-在等待编译内核期间，现场做了一组对照实验——保持中断仍在 `cpu2`，把 `eth0.200` 移出网桥并将 IP 直接配到 `eth0.200` 上：
+等待编补丁期间，现场还顺手做了组实验——中断仍留小核 `cpu2`，把 `eth0.200` 摘出 `br0` 并把 IP 直接配给 `eth0.200`：
 
 ```bash
 echo 2 > /proc/irq/<IRQ>/smp_affinity_list
@@ -295,17 +284,15 @@ ip addr del 192.168.10.2/24 dev br0
 ip addr add 192.168.10.2/24 dev eth0.200
 ```
 
-一测速，双向立刻回到 **900 Mbps**。如果停在这里，很容易错怪成“Linux 网桥太重，小核带不动 `br0`”。
-
-但拿刚才的账本一算就能识破这个假象：把 64KB TSO 比作**满载大货车**，1500B 软切包比作**40 辆零担小车**。拆掉 `br0` 时，`eth0.200` 依然无 TSO、无硬件 TX 校验和，小核靠吃满算力勉强把每秒 `74,500` 个碎包推到 900M，CPU 余量早已见底；加上 `br0` 多过一道 FDB 查表，小核立刻触顶 100%，跌回 700M（`58,400 包/秒`）。问题不在网桥慢，而在大货车被挡在路外——恢复硬件 TSO 把过桥包数降到 `~1,800 次/秒`，留着 `br0` 小核一样轻松跑满千兆。
+一测速，双向立刻回到 **900 Mbps**，很容易让人误判成“Linux 网桥太重，小核带不动 `br0`”。但对照刚才算好的账本就一目了然：把 64KB 硬件 TSO 想成**满载大货车**、1500B 软切包想成**40 辆零担小车**。拆掉 `br0` 时，`eth0.200` 依然无 TSO、无硬件校验和，小核只是省掉一道 FDB 查表、吃满余量勉强把每秒 `74,500` 个碎包推到 900M；加上 `br0` 多一道关卡便触顶跌回 700M（`58,400 包/秒`）。恢复硬件 TSO 将过桥包数降到 `~1,800 次/秒`，留着 `br0` 同样稳跑千兆。
 
 ## 逆查 Linux 6.1 内核源码：四步闭环所有疑问
 
-手握 `eth0 全 on → eth0.200 全 off [requested on] → br0 拒绝开启 SG/TSO/GSO` 这条证据链，顺着 `ethtool -K` 报错由上往下做 4 跳逆查，几分钟即可定位根因：
+拿到 `eth0 全 on → eth0.200 全 off [requested on] → br0 拒绝开启 SG/TSO/GSO` 这条日志证据链后，我们才打开内核源码，顺着 `ethtool -K` 报错由上往下做四步逆查：
 
 ### 从 `ethtool -K` 报错追进 `netdev_fix_features()`
 
-`ethtool -K` 最终进入 `net/core/dev.c` 的 `netdev_fix_features()`，内核在此写明了强依赖规则：
+`ethtool -K` 最终调用 `net/core/dev.c` 中的 `netdev_fix_features()`，内核在此强制约束了 `SG` 依赖：
 
 ```c
 /* TSO requires that SG is present as well. */
@@ -317,7 +304,7 @@ if ((features & NETIF_F_GSO) && !(features & NETIF_F_SG))
     features &= ~NETIF_F_GSO;
 ```
 
-没有 `NETIF_F_SG`，内核强制清除 `TSO` 与软件 `GSO`，这解释了 `br0` 为何拒绝用户态修改并留下 `[requested on]`。
+没有 `NETIF_F_SG`，内核强制抹掉 `TSO` 和软件 `GSO`，这正是 `br0` 显示 `off [requested on]` 且拒绝手动修改的原因。
 
 ### 追查 `br0` 的 `SG` 来源：`br_features_recompute()`
 
@@ -332,7 +319,7 @@ list_for_each_entry(p, &br->port_list, list) {
 }
 ```
 
-网桥先清除 `NETIF_F_ONE_FOR_ALL`（含 `NETIF_F_SG` 与 `NETIF_F_GSO_SOFTWARE`），再对所有成员口取并集。`wlan0 / wlan1` 本身无 `SG`，有线口 `eth0.200` 又丢了 `SG`，聚合结果自然拿不到 `NETIF_F_SG`。
+网桥先清掉 `NETIF_F_ONE_FOR_ALL`（含 `NETIF_F_SG` 与 `NETIF_F_GSO_SOFTWARE`），再对全部成员口取并集。无线口 `wlan0 / wlan1` 本身无 `SG`，有线口 `eth0.200` 又丢了 `SG`，聚合后 `br0` 自然拿不到 `NETIF_F_SG`。
 
 ### 追查 VLAN 特性继承：`vlan_dev_fix_features()` 与收发路径差异
 
@@ -349,14 +336,14 @@ features = netdev_intersect_features(features, lower_features);
 features |= old_features & (NETIF_F_SOFT_FEATURES | NETIF_F_GSO_SOFTWARE);
 ```
 
-关键就在第 1 句——**VLAN 子接口继承的硬件能力，取决于底层物理网卡的 `real_dev->features` 与 `real_dev->vlan_features` 的交集**。开篇“收包 900M、发包 700M”的悬念至此彻底闭环：
+关键就在第 1 句——**VLAN 子接口继承硬件卸载时，必须与底层物理网卡的 `real_dev->vlan_features` 取交集**。最初“收包 900M、发包 700M”的悬念至此彻底闭环：
 
 - **TX 发包（自上而下）**：因 `eth0->vlan_features` 缺少 `SG / IP_CSUM / IPV6_CSUM / TSO`，交集过滤后 `eth0.200` 失去全部发送卸载，并级联关闭 `br0` 的 `TSO / GSO`；
-- **RX 收包（自下而上）**：数据包先抵达**物理网卡 `eth0`**——在 `stmmac_rx()` 中硬件先完成接收校验和验证（置 `skb->ip_summed = CHECKSUM_UNNECESSARY`），随即在物理口 NAPI 中调用 `napi_gro_receive()` 完成 802.1Q 帧的 GRO 聚合，**之后**才解复用交给 `eth0.200` 与 `br0`。物理口 `eth0` 自身的 `NETIF_F_RXCSUM` 与 `NETIF_F_GRO` 均为 `on`，不受 `vlan_features` 缺失影响（即便 `ethtool -k eth0.200` 显示 `rx-checksumming: off [fixed]` 也不影响收包加速）。
+- **RX 收包（自下而上）**：数据包先进入**物理网卡 `eth0`**——在 `stmmac_rx()` 中硬件先完成接收校验和验证（置 `skb->ip_summed = CHECKSUM_UNNECESSARY`），随即在物理口 NAPI 中调用 `napi_gro_receive()` 对 802.1Q 帧完成 GRO 聚合，**之后**才解复用交给 `eth0.200` 和 `br0`。物理口 `eth0` 自身的 `NETIF_F_RXCSUM` 与 `NETIF_F_GRO` 均为 `on`，不受 `vlan_features` 缺失影响（即便 `ethtool -k eth0.200` 显示 `rx-checksumming: off [fixed]` 也不影响收包加速）。
 
 ### 回到 `stmmac` 驱动搜 `vlan_features`：定位 `stmmac_dvr_probe()`
 
-在 `drivers/net/ethernet/stmicro/stmmac/` 中搜索 `vlan_features`，零有效赋值。打开 `stmmac_main.c` 中的 `stmmac_dvr_probe()`：
+在 `drivers/net/ethernet/stmicro/stmmac/` 中搜索 `vlan_features`，无任何有效赋值。翻开 `stmmac_main.c` 中的 `stmmac_dvr_probe()`：
 
 ```c
 ndev->hw_features = NETIF_F_SG | NETIF_F_IP_CSUM | NETIF_F_IPV6_CSUM |
@@ -371,13 +358,11 @@ if ((priv->plat->tso_en) && (priv->dma_cap.tsoen)) {
 ndev->features |= ndev->hw_features | NETIF_F_HIGHDMA;
 ```
 
-驱动配置了 `hw_features` 与 `features`，独独漏设了 `ndev->vlan_features`（后续 `register_netdevice()` 仅默认补入 `NETIF_F_HIGHDMA`，`SG / TX CSUM / TSO` 位均为 `0`）。
+驱动配置了 `hw_features` 与 `features`，独独漏设了 `ndev->vlan_features`（仅由后续 `register_netdevice()` 默认补入 `NETIF_F_HIGHDMA`，`SG / TX CSUM / TSO` 位全为 `0`）。
 
 ## 修复与避险：从 `dmesg` 与主线历史绕开 DWMAC 5.10a 硬件约束
 
-找到漏设 `ndev->vlan_features` 后，**切忌只补一行代码就草草收工**。改动网卡硬件卸载前，先做两项核查：
-
-1. **读启动 `dmesg` 确认 GMAC IP 版本**：
+找到漏设 `ndev->vlan_features` 后，**不要急着只加一行代码**。改动网卡硬件卸载前，再看一眼启动日志并查 Linux 主线提交历史：
 
 ```text
 rk_gmac-dwmac 2a220000.ethernet: User ID: 0x30, Synopsys ID: 0x51
@@ -385,11 +370,10 @@ rk_gmac-dwmac 2a220000.ethernet:     DWMAC4/5
 rk_gmac-dwmac 2a220000.ethernet: TSO feature enabled
 ```
 
-`Synopsys ID: 0x51` 对应 **Synopsys DWMAC CORE 5.10a**。
+`Synopsys ID: 0x51` 表明 RK3576 GMAC 核心为 **Synopsys DWMAC CORE 5.10a**。检索 Linux mainline 提交史发现：主线曾先补了 `vlan_features` 却刻意禁掉 `NETIF_F_TSO`，直到上游补丁 **`net: stmmac: Enable TSO on VLANs`**（作者 Furong Xu）才揭示并解决该系列核心（DWMAC 5.10a / 5.20a 与 DWXGMAC 3.20a）的硬件约束：
 
-2. **查 Linux 主线提交历史**：主线曾先补上 `vlan_features` 却刻意禁掉 `NETIF_F_TSO`，直到上游补丁 **`net: stmmac: Enable TSO on VLANs`**（作者 Furong Xu）才揭示并解决该系列核心（DWMAC 5.10a / 5.20a 与 DWXGMAC 3.20a）的硬件约束：
-   - 启用硬件 VLAN 插入（`stmmac_vlan_insert()` 通过 DMA 描述符插 Tag）叠加硬件 TSO 分段时，硬件引擎只会给 **第 1 个分片** 保留 802.1Q Tag，**第 2 ~ N 个分片全部丢失 VLAN Tag**；
-   - 丢 Tag 的后续分片进入交换机 Trunk 口会被丢弃或错转，表现为小包 `ping` 全通、大流量 TCP 卡死。
+- 启用硬件 VLAN 插入（`stmmac_vlan_insert()` 通过 DMA 描述符插 Tag）并同时走硬件 TSO 分段时，硬件引擎只会给 **第 1 个分片** 保留 802.1Q Tag，**第 2 ~ N 个分片全部丢失 VLAN Tag**；
+- 缺少 Tag 的后续分片进入交换机 Trunk 口会被丢弃或错转，表现为小包 `ping` 全通、大流量 TCP 卡死。
 
 ### 对标上游的完整最小补丁
 
@@ -428,19 +412,19 @@ rk_gmac-dwmac 2a220000.ethernet: TSO feature enabled
 
 > 移植提示：不同 Linux 6.1 子版本的丢包统计字段略有差异（较早版本为 `priv->dev->stats.tx_dropped++`，较新版本统一至 `priv->xstats.tx_dropped++`），按所在分支上下文对齐即可。
 
-三个关键实现细节：
+三个关键设计细节：
 
-1. **`vlan_features` 赋值位于 `#ifdef STMMAC_VLAN_TAG_USED` 之前**：避免把物理口专用的单层硬件 VLAN 加速位（`NETIF_F_HW_VLAN_*`）混入 `vlan_features`，防止向 VLAN 子接口及 Q-in-Q 嵌套场景错误宣告硬件 VLAN 加速能力；
-2. **入口调用 `__vlan_hwaccel_push_inside(skb)`**：在计算 `proto_hdr_len` 前将 4 字节 802.1Q 头直接写入 `skb->data` 并清除 `vlan_present`，使 `skb_tcp_all_headers(skb)` 自动涵盖 VLAN 头且 `stmmac_vlan_insert()` 返回 `false`，TSO 硬件随之把完整的 `Eth + VLAN + IP + TCP` 头复制到每一个分片；
-3. **网桥内共存无线口依然安全**：`NETIF_F_SG` 与 `NETIF_F_ALL_TSO` 均属 `NETIF_F_ONE_FOR_ALL`，有线口 `eth0.200` 恢复卸载后 `br0` 自动开启全套卸载；发往无 `SG` 的 `wlan0 / wlan1` 的大包则由内核在入无线驱动前自动走软件分段回退。
+- **`vlan_features` 赋值位于 `#ifdef STMMAC_VLAN_TAG_USED` 之前**：避免把物理口专用的单层硬件 VLAN 加速位（`NETIF_F_HW_VLAN_*`）混入 `vlan_features`，防止向 VLAN 子接口及 Q-in-Q 嵌套场景错误宣告硬件 VLAN 加速能力；
+- **入口调用 `__vlan_hwaccel_push_inside(skb)`**：在计算 `proto_hdr_len` 前把 4 字节 802.1Q 头直接写入 `skb->data` 并清除 `vlan_present`，使 `skb_tcp_all_headers(skb)` 自动涵盖 VLAN 头且 `stmmac_vlan_insert()` 返回 `false`，TSO 硬件随之把完整的 `Eth + VLAN + IP + TCP` 头复制到每一个分片；
+- **网桥内共存无线口依然安全**：`NETIF_F_SG` 与 `NETIF_F_ALL_TSO` 均属 `NETIF_F_ONE_FOR_ALL`，有线口 `eth0.200` 恢复卸载后 `br0` 自动开启全套卸载；发往无 `SG` 的 `wlan0 / wlan1` 的大包则由内核在入无线驱动前自动走软件分段回退。
 
 ### 补丁前后全景与 3 项硬指标验收
 
-把整条链路的卸载断点、补丁切入点与发包形态对比浓缩在一张图里：
+把整条链路的卸载断点、补丁切入点与补丁前后的发包形态汇总在一张全景图里：
 
 ![RK3576 VLAN + Bridge 卸载失效断点与补丁前后对比图](/images/rk3576-vlan-bridge-tso-topology.svg)
 
-合入补丁并保持 `br0 -> eth0.200 -> eth0` 拓扑与小核 `cpu2` 中断绑定不变，同步验收 3 项硬指标——`ethtool -k` 全 `on`、`ethtool -S eth0 | grep tx_tso_frames` 压测期间持续增长、`iperf3` 单/多流满速：
+合入补丁并保持 `br0 -> eth0.200 -> eth0` 拓扑与小核 `cpu2` 中断绑定不变，同步验收 3 项硬指标——`ethtool -k` 全 `on`、`ethtool -S eth0 | grep tx_tso_frames` 压测期间持续增长、`iperf3` 单流及 4 流均满速：
 
 | 观测维度（中断固定在小核 `cpu2`） | 补丁前 | 补丁后 |
 | --- | --- | --- |
@@ -451,11 +435,11 @@ rk_gmac-dwmac 2a220000.ethernet: TSO feature enabled
 
 ## 复盘：排查路线图与可复用自检清单
 
-将整套从现象、假设拆解、日志精算到源码逆查的推理链收束为一张路线图：
+把这次从一条简短反馈起步、逐轮靠日志和源码排除收敛的全过程收束成一张路线图：
 
 ![六步排查推理路线：从反直觉现象到内核源码与上游补丁](/images/rk3576-debug-reasoning-chain.svg)
 
-这类问题并不局限于 RK3576 或 `stmmac`。只要在嵌入式 Linux（网关、工控机、边缘设备）上叠加了 `VLAN`、`Bridge`、`Bonding` 或 `VXLAN`，上线前都值得按以下 4 步做一遍自检：
+只要你在嵌入式 Linux（网关、工控机、边缘设备）上叠加了 `VLAN`、`Bridge`、`Bonding` 或 `VXLAN`，面对“看起来像硬件算力不够”的吞吐异常时，都可以直接复用这 4 条排查法则：
 
 - **先拆假设、再建物理口基线**：用干净直连链路测出芯片与驱动的真实算力下限，迅速切分“硬件瓶颈”与“软件路径开销”；
 - **精读 `iperf3` 与 `ifconfig` 做定量验真**：看 `Retr` 排丢包、看 `-P 4` 与 `Cwnd` 判单包开销，用 `TX bytes ÷ TX packets` 换算平均包长与 PPS，几秒就能确认 TSO 是否生效；
