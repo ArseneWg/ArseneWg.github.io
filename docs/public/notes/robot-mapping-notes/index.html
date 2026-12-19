@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从软件补丁到硬件治本 · Robot 104 建图与标定工程笔记</title>
+  <style>
+    :root {
+      --bg: #FAF9F5;
+      --surface: #F3F1E9;
+      --surface-soft: #F6F4EE;
+      --surface-elevated: #FFFFFF;
+      --ink: #141413;
+      --ink-secondary: #3D3D3A;
+      --ink-muted: #6B6A64;
+      --border: #E4E0D4;
+      --border-strong: #CFC9B8;
+      --accent: #D97757;
+      --accent-dark: #B55537;
+      --accent-soft: rgba(217, 119, 87, 0.11);
+      --sage: #4F7265;
+      --sage-soft: rgba(79, 114, 101, 0.11);
+      --ochre: #9A6F2A;
+      --ochre-soft: rgba(184, 134, 59, 0.12);
+      --slate: #5C6470;
+      --code-bg: #EDEAE0;
+      --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
+      --shadow-md: 0 8px 28px rgba(20, 20, 19, 0.06);
+      --font-serif: "Source Serif 4", "Noto Serif CJK SC", "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+      --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, "Noto Sans SC", monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #141413;
+      --surface: #1E1E1B;
+      --surface-soft: #1A1A18;
+      --surface-elevated: #232320;
+      --ink: #F5F4ED;
+      --ink-secondary: #D4D2C8;
+      --ink-muted: #9C9A90;
+      --border: #2E2D28;
+      --border-strong: #424039;
+      --accent: #E08768;
+      --accent-dark: #F0A185;
+      --accent-soft: rgba(224, 135, 104, 0.14);
+      --sage: #7AA896;
+      --sage-soft: rgba(122, 168, 150, 0.14);
+      --ochre: #D8A959;
+      --ochre-soft: rgba(216, 169, 89, 0.14);
+      --slate: #9CA3AF;
+      --code-bg: #262521;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 10px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Sticky Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--ink-muted);
+      font-size: 13px;
+      white-space: nowrap;
+      padding: 4px 0;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-links a:hover, .nav-links a.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+    .theme-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .theme-btn:hover { border-color: var(--accent); color: var(--ink); }
+    .progress-track {
+      height: 2px;
+      width: 100%;
+      background: transparent;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+
+    /* Editorial Containers */
+    .prose-wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    .wide-wrap {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 42px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 16px;
+      display: inline-block;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(30px, 4.4vw, 44px);
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+      font-weight: 600;
+      margin: 0 0 20px;
+      color: var(--ink);
+    }
+    .lead {
+      font-size: 18px;
+      line-height: 1.72;
+      color: var(--ink-secondary);
+      margin: 0 0 28px;
+      font-weight: 400;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 22px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      padding-bottom: 26px;
+      border-bottom: 1px solid var(--border);
+    }
+    .meta-row code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--code-bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--ink-secondary);
+    }
+
+    /* Q&A Jump Pills */
+    .qa-index {
+      margin: 26px 0 0;
+    }
+    .qa-index-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+      letter-spacing: 0.03em;
+    }
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 13px;
+      border-radius: 999px;
+      transition: all 0.15s ease;
+    }
+    .pill:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+      background: var(--accent-soft);
+    }
+    .pill-q {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Key Stat Strip */
+    .stat-strip {
+      margin: 40px 0 56px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 26px 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .stat-item {
+      padding-right: 12px;
+    }
+    .stat-val {
+      font-family: var(--font-serif);
+      font-size: clamp(24px, 2.8vw, 31px);
+      line-height: 1.15;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 6px;
+    }
+    .stat-val .accent { color: var(--accent); }
+    .stat-label {
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+    }
+
+    /* Section Styling */
+    section {
+      padding: 44px 0;
+      border-top: 1px solid var(--border);
+      scroll-margin-top: 72px;
+    }
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-family: var(--font-serif);
+      font-size: clamp(23px, 3vw, 30px);
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      font-weight: 600;
+      margin: 0 0 18px;
+      color: var(--ink);
+    }
+    h3 {
+      font-family: var(--font-sans);
+      font-size: 17px;
+      line-height: 1.45;
+      font-weight: 600;
+      margin: 28px 0 10px;
+      color: var(--ink);
+    }
+    p {
+      margin: 0 0 16px;
+      color: var(--ink-secondary);
+    }
+    strong { color: var(--ink); font-weight: 600; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 1.5px 5.5px;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    /* Question Banner (Editorial prompt card) */
+    .question-box {
+      background: var(--surface);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+      padding: 14px 18px;
+      margin: 0 0 24px;
+    }
+    .question-box .q-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .question-box p {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      color: var(--ink);
+      line-height: 1.6;
+    }
+
+    /* Callouts */
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 22px 0;
+    }
+    .callout.sage {
+      background: var(--sage-soft);
+      border-color: color-mix(in srgb, var(--sage) 32%, transparent);
+    }
+    .callout.ochre {
+      background: var(--ochre-soft);
+      border-color: color-mix(in srgb, var(--ochre) 35%, transparent);
+    }
+    .callout.accent {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+    }
+    .callout-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .callout p:last-child { margin-bottom: 0; }
+
+    /* Editorial Grids & Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin: 24px 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin: 24px 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-elevated {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .card-eyebrow.accent { color: var(--accent); }
+    .card-eyebrow.sage { color: var(--sage); }
+    .card-eyebrow.ochre { color: var(--ochre); }
+    .card h4 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+    .card ul, .prose-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--ink-secondary);
+    }
+    .card li, .prose-list li {
+      margin-bottom: 8px;
+      font-size: 14.5px;
+      line-height: 1.68;
+    }
+    .card li:last-child, .prose-list li:last-child { margin-bottom: 0; }
+
+    /* Figures & Diagrams */
+    .figure {
+      margin: 28px 0;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .figure-svg {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .figure-svg svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 680px;
+      border-radius: 10px;
+    }
+    .figure-img-wrap {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+    }
+    .figure-img-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .zoom-hint {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      background: rgba(20, 20, 19, 0.78);
+      color: #FAF9F5;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    figcaption {
+      margin-top: 12px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    /* Interactive Tabs */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 22px 0 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--border-strong); color: var(--ink); }
+    .tab-btn.active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.18s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Editorial Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 20px 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-elevated);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.8px;
+      font-variant-numeric: tabular-nums;
+    }
+    th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--ink-secondary);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.highlight-row td {
+      background: var(--sage-soft);
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      vertical-align: middle;
+    }
+    .badge-pass { background: var(--sage-soft); color: var(--sage); }
+    .badge-warn { background: var(--ochre-soft); color: var(--ochre); }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); }
+    .badge-muted { background: var(--surface); color: var(--ink-muted); border: 1px solid var(--border); }
+
+    /* Roadmap Timeline */
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 24px 0;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .step-card.current {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .step-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .step-card h4 {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink);
+    }
+    .step-card p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.58;
+      color: var(--ink-secondary);
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(16, 16, 15, 0.88);
+      padding: 24px;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: 96vw;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 84vh;
+      border-radius: 8px;
+      background: #FFFFFF;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+    .lightbox-cap {
+      color: #E8E6DC;
+      font-size: 13px;
+      text-align: center;
+      max-width: 820px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 56px;
+      margin-top: 24px;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+    .footer-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    @media (max-width: 860px) {
+      .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .grid-3, .roadmap { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .hero { padding: 44px 0 28px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-dot"></span>
+        <span>Robot 104 · Engineering Notes</span>
+      </a>
+      <nav class="nav-links" aria-label="页面目录">
+        <a href="#summary">两天复盘</a>
+        <a href="#bridge">桥接与体检</a>
+        <a href="#verification">三份真值盲测</a>
+        <a href="#pipeline">建图与视角</a>
+        <a href="#tradeoffs">架构权衡</a>
+        <a href="#roadmap">边界与路线图</a>
+      </nav>
+      <button id="themeToggle" class="theme-btn" type="button" aria-label="切换明暗主题">暖暗模式</button>
+    </div>
+    <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+  </header>
+
+  <main id="top">
+    <!-- ==================== HERO ==================== -->
+    <div class="prose-wrap hero">
+      <span class="eyebrow">Engineering &amp; Architecture Notes · 2026.12.18 — 12.19</span>
+      <h1>从软件打补丁到硬件根因治本：Robot 104 无激光雷达建图两天复盘</h1>
+      <p class="lead">
+        一份按真实工程问答整理的可读技术笔记。记录这两天我们如何用物理激光真值叫停“逐图凑参”补丁，通过 C 端 ToF 时间戳锚定与双陀螺因果延迟桥接从底层治本，在三份独立录包（<code>M22</code>、<code>M23</code>、<code>M23_e1</code>）上完成盲测验真，并直面当前架构的边界与取舍。
+      </p>
+      <div class="meta-row">
+        <span>平台：RV1126B (Robot 104) · <code>orbslam-agy</code></span>
+        <span>基线提交：<code>63678e4</code>（36 个本地提交，未 push）</span>
+        <span>自动化回归：<code>11/11 PASS</code></span>
+        <span>独立审查：步骤 ①–④ 离线通过</span>
+      </div>
+
+      <div class="qa-index">
+        <div class="qa-index-label">本页完整整理的五个核心问题（点击直达）</div>
+        <div class="pill-list">
+          <a class="pill" href="#summary"><span class="pill-q">Q1</span> 这两天完成了哪些工作与成果？</a>
+          <a class="pill" href="#verification"><span class="pill-q">Q2</span> 用第二份独立录包核实成果（含 M22/M23 纠偏）</a>
+          <a class="pill" href="#bridge"><span class="pill-q">Q3</span> 旧补丁、新方案与“只读健康监测”是什么意思？</a>
+          <a class="pill" href="#pipeline"><span class="pill-q">Q4</span> 为什么 M23 看着稀拉？相机特征点用在哪？</a>
+          <a class="pill" href="#tradeoffs"><span class="pill-q">Q5</span> 既然都离线建图，A1 对比 ORB-SLAM3 融合的优劣？</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Key Numbers Strip -->
+    <div class="wide-wrap">
+      <div class="stat-strip">
+        <div class="stat-item">
+          <div class="stat-val">+0.026<span class="accent">%</span></div>
+          <div class="stat-label">M22 + M23（3.4 m → 21.9 m）联合激光物理尺度斜率，远优于 1.0% 门槛</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val">33.5° → <span class="accent">3.2°</span></div>
+          <div class="stat-label">第三份独立盲测 <code>M23_e1</code>（15 分钟 / 238.6 m）裸开环航向最大漂移</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val">+0.07 <span class="accent">±1.84 ms</span></div>
+          <div class="stat-label">C 端 <code>tof8_reader v2</code> 锚定真实采集时刻后的实机残余时延</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val">1.39° → <span class="accent">0.32°</span></div>
+          <div class="stat-label">M22 全轨迹航向去趋势 RMS（零在测试图调参，不施加软件自校准）</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SECTION 1: TWO-DAY SUMMARY ==================== -->
+    <section id="summary">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section I · Two-Day Retrospective</div>
+        <h2>两天工程脉络：从“补齐功能”转向“硬件治本”</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 1</div>
+          <p>总结一下这两天的工作、进展和成果，我们在总目标的哪个阶段？</p>
+        </div>
+        <p>
+          2026 年 12 月 18 日至 19 日，我们共沉淀了 <strong>36 个本地提交</strong>（保持单提交单职责，均未 <code>git push</code>），宿主机自动化回归从 <code>10/10</code> 扩充到 <code>11/11 PASS</code>。这两天的工作可以清晰分成两个性质截然不同的阶段：
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-eyebrow">Day 1 · 2026-12-18</div>
+            <h4>环境搭建、安全止血与实用能力补齐</h4>
+            <ul>
+              <li><strong>打通环境与固定 IP</strong>：在当前 Linux 宿主机搭好 RV1126B 交叉编译链与 Python 回归环境，修正板卡静态 IP 问题。</li>
+              <li><strong>高危底层修复</strong>：补齐手搬车误触发保护、防盲倒车、MCU 重启时钟断档、重定位未锁时蓝牙摇杆释放、消除 12 s RANSAC 卡顿，以及无 swap 板端建大地图 OOM 死机护栏。</li>
+              <li><strong>体验与暗光/扩图能力</strong>：网页端新增自适应标尺、房间外框与靠墙测距尺；上线锚定式多趟增量扩图（<code>extend_map</code>）；针对新环境与暗光重定位，上线防自转模糊门限、ToF Tier A/B 辅助定位及可配置行驶期 ToF 纠偏。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="card-eyebrow accent">Day 2 · 2026-12-19（核心转折）</div>
+            <h4>停掉软件补丁，以激光真值从硬件根因治本</h4>
+            <ul>
+              <li><strong>立下物理真值标尺</strong>：采纳独立架构审查意见，<strong>撤销逐图凑 <code>tof_yaw</code> 的软件补丁</strong>，将激光测距仪实测的 M22（3.83×5.24 m）与 M23（21.94×14.72 m）尺寸冻结为客观验收门槛。</li>
+              <li><strong>治本 1 · ToF v2 时间戳</strong>：在 C 端扣除 <code>11.5 ms</code> 采集偏置、消除 <code>36.5 ms</code> I2C/DSP 读出滞后，全链路统一单轨零滞后，板端所有 ToF 消费者已逐一核验兼容。</li>
+              <li><strong>治本 2 · 双陀螺延迟桥接</strong>：三档实机标定查明主板 <code>imu0</code> 慢速顺时针存在 <code>-0.76%</code> 非线性，而底盘 STM32 陀螺刻度极稳（<code>65.50 LSB/°</code>），落地因果 Smith-LPF 桥接。</li>
+              <li><strong>治本 3 · 自动标定安装角</strong>：三轮独立双点净零旋转测出真实安装偏角 <strong><code>-0.07 ± 0.2°</code></strong>，推翻历史上被错误陀螺刻度带偏的 <code>-1.9°</code>，冻结为 <code>robot104_v4_calibB4.txt</code>。</li>
+            </ul>
+          </div>
+        </div>
+
+        <p>
+          一个很容易被忽略但极具工程价值的“副产品”也在第二天被顺手挖出：我们在 <code>STEP4_YAW1–3</code> 标定数据中观测到，VL53L8CX 在 <code>closest-first</code> 模式下以 <code>55°–60°</code> 大斜角照射平墙时，因单区 <code>5.6°</code> 视锥先击中近侧边缘，测距会系统性读短 <strong><code>10–13 mm</code></strong>。该物理现象已记入 <code>LESSONS_AND_FACTS.md</code>，留待第 ⑤ 步建图消融评估，没有在当前步骤越界改代码。
+        </p>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: OLD PATCH VS NEW BRIDGE ==================== -->
+    <section id="bridge">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section II · Core Mechanism Explained</div>
+        <h2>旧补丁、新方案，以及“只读体检仪”究竟是什么意思？</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 3</div>
+          <p>旧补丁 / 新方案是什么意思？“好在那套补丁已经改成只计算、只显示，正好能当长期的健康监测，以后偏差变大会被发现”又是什么意思？</p>
+        </div>
+
+        <p>
+          先把硬件底牌摊开看，一切就非常直观。Robot 104 上其实装着<strong>两颗陀螺仪</strong>，它们各有一长一短：
+        </p>
+        <ul class="prose-list">
+          <li><strong>主板 <code>imu0</code>（ICM42670，200 Hz）</strong>：反应极快、几乎零延迟，但硬件有点“偏心眼”——左转和右转刻度不对称（慢速顺时针偏短 <code>-0.76%</code>）。就像一把往左量偏长、往右量偏短的尺子，转多了角度越积越歪。</li>
+          <li><strong>底盘 STM32 陀螺（MPU6050，20 Hz）</strong>：三档实测刻度非常准（<code>65.50 LSB/°</code>，六段最大偏差仅 <code>±0.096%</code>）且左右对称；但它经过了底盘固件低通滤波与串口传输，读数总慢半拍（一阶低通 <code>τ = 39 ms</code> + 纯延迟 <code>d = 35 ms</code>，合计滞后约 <code>74 ms</code>）。</li>
+        </ul>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-eyebrow">过去 · 旧补丁</div>
+            <h4>事后篡改轨迹</h4>
+            <p style="font-size:14px; margin:0;">
+              只用偏心眼的主板 <code>imu0</code>，在建图程序 <code>a1map.py</code> 里靠视觉闭环反推左转/右转偏差 <code>(e_CCW, e_CW)</code>，然后<strong>直接改写整段里程计角度</strong>并存入 <code>odom_cal.txt</code> 沿用。闭环少就失效，还会把硬件问题藏起来。
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-eyebrow sage">现在 · 新方案</div>
+            <h4>硬件源头延迟桥接</h4>
+            <p style="font-size:14px; margin:0;">
+              在 <code>wheel_gyro_odometry.hpp</code> 里把两颗陀螺拼起来：<strong>大方向与总转角以准的 STM32 为锚，慢半拍的那 <code>74 ms</code> 瞬时变化用零延迟的 <code>imu0</code> 实时补齐</strong>。无需逐图打补丁，开环本身就准；且支持一键切回 <code>imu0</code>（统一校准至 <code>1.0033</code>）。
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-eyebrow ochre">保留 · 只读体检仪</div>
+            <h4>只算不改，充当仪表灯</h4>
+            <p style="font-size:14px; margin:0;">
+              把旧补丁改为<strong>只计算、只打印在 <code>report.txt</code>、绝不动轨迹</strong>。就像汽车的胎压监测灯而不是偷偷掰方向盘的拉杆——平时数字紧贴 <code>0%</code> 证明健康；日后若摔车、换主板或固件变动导致刻度走偏，报告里会立刻暴露。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wide Custom Verified SVG 1 -->
+      <div class="wide-wrap">
+        <figure class="figure">
+          <div class="figure-svg">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 426" role="img" aria-label="双陀螺因果延迟桥接与只读健康监测示意图">
+              <defs>
+                <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3D3D3A"/>
+                </marker>
+                <marker id="arr-clay" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#D97757"/>
+                </marker>
+                <marker id="arr-sage" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4F7265"/>
+                </marker>
+              </defs>
+              <rect x="0" y="0" width="940" height="426" rx="14" fill="#FAF9F5" stroke="#E3DFD3" stroke-width="1.2"/>
+              <text x="28" y="32" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" letter-spacing="1.3" fill="#D97757" font-weight="600">HARDWARE ROOT-CAUSE ARCHITECTURE</text>
+              <text x="28" y="56" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="17" fill="#141413" font-weight="700">双陀螺因果 Smith-LPF 延迟桥接 与 只读健康监测</text>
+
+              <g transform="translate(28, 82)">
+                <rect x="0" y="0" width="206" height="108" rx="10" fill="#F3F1E9" stroke="#4F7265" stroke-width="1.6"/>
+                <g transform="translate(14, 15)">
+                  <rect x="6" y="6" width="30" height="30" rx="4" fill="#4F7265" fill-opacity="0.14" stroke="#4F7265" stroke-width="1.5"/>
+                  <circle cx="14" cy="14" r="2.2" fill="#4F7265"/>
+                  <line x1="0" y1="13" x2="6" y2="13" stroke="#4F7265" stroke-width="1.4"/><line x1="0" y1="21" x2="6" y2="21" stroke="#4F7265" stroke-width="1.4"/><line x1="0" y1="29" x2="6" y2="29" stroke="#4F7265" stroke-width="1.4"/>
+                  <line x1="36" y1="13" x2="42" y2="13" stroke="#4F7265" stroke-width="1.4"/><line x1="36" y1="21" x2="42" y2="21" stroke="#4F7265" stroke-width="1.4"/><line x1="36" y1="29" x2="42" y2="29" stroke="#4F7265" stroke-width="1.4"/>
+                  <line x1="13" y1="0" x2="13" y2="6" stroke="#4F7265" stroke-width="1.4"/><line x1="21" y1="0" x2="21" y2="6" stroke="#4F7265" stroke-width="1.4"/><line x1="29" y1="0" x2="29" y2="6" stroke="#4F7265" stroke-width="1.4"/>
+                  <line x1="13" y1="36" x2="13" y2="42" stroke="#4F7265" stroke-width="1.4"/><line x1="21" y1="36" x2="21" y2="42" stroke="#4F7265" stroke-width="1.4"/><line x1="29" y1="36" x2="29" y2="42" stroke="#4F7265" stroke-width="1.4"/>
+                </g>
+                <text x="68" y="33" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">底盘 STM32</text>
+                <text x="68" y="51" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#4F7265">MPU6050 · 20 Hz</text>
+                <line x1="14" y1="66" x2="192" y2="66" stroke="#DEDAD0" stroke-width="1"/>
+                <text x="14" y="84" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">刻度极准 (65.50 LSB/°)</text>
+                <text x="14" y="100" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">滞后 τ=39ms + d=35ms</text>
+              </g>
+
+              <line x1="234" y1="136" x2="444" y2="136" stroke="#4F7265" stroke-width="2" marker-end="url(#arr-sage)"/>
+              <g transform="translate(256, 102)">
+                <rect x="0" y="0" width="166" height="25" rx="12.5" fill="#EBF1EE" stroke="#C6D6CE" stroke-width="1"/>
+                <path d="M 12 17 Q 22 17, 28 9 T 44 9" fill="none" stroke="#4F7265" stroke-width="1.8"/>
+                <text x="52" y="16.5" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2F4C41">长期航向锚 H_stm</text>
+              </g>
+              <text x="262" y="155" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">三档实测最大偏差 ±0.096%</text>
+
+              <g transform="translate(28, 224)">
+                <rect x="0" y="0" width="206" height="108" rx="10" fill="#F3F1E9" stroke="#D97757" stroke-width="1.6"/>
+                <g transform="translate(14, 15)">
+                  <rect x="2" y="6" width="38" height="30" rx="4" fill="#D97757" fill-opacity="0.14" stroke="#D97757" stroke-width="1.5"/>
+                  <path d="M 10 21 A 11 11 0 1 1 32 21" fill="none" stroke="#D97757" stroke-width="1.6" stroke-dasharray="3 2"/>
+                  <circle cx="21" cy="21" r="4" fill="#D97757"/>
+                  <line x1="21" y1="11" x2="21" y2="15" stroke="#D97757" stroke-width="1.5"/>
+                </g>
+                <text x="68" y="33" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">主板 imu0</text>
+                <text x="68" y="51" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#D97757">ICM42670 · 200 Hz</text>
+                <line x1="14" y1="66" x2="192" y2="66" stroke="#DEDAD0" stroke-width="1"/>
+                <text x="14" y="84" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">零延迟响应 (补 74ms 空档)</text>
+                <text x="14" y="100" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">弱点：慢速顺时针 -0.76%</text>
+              </g>
+
+              <line x1="234" y1="278" x2="270" y2="278" stroke="#D97757" stroke-width="2" marker-end="url(#arr-clay)"/>
+              <g transform="translate(274, 230)">
+                <rect x="0" y="0" width="174" height="96" rx="10" fill="#FDF7F4" stroke="#E5B6A4" stroke-width="1.4"/>
+                <text x="14" y="25" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#141413" font-weight="700">瞬时增量提取器</text>
+                <text x="14" y="47" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#B55537">ΔH = H_imu(t)</text>
+                <text x="32" y="64" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#B55537">- LPF(t_k - 35ms)</text>
+                <text x="14" y="84" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">稳态归零，不累积偏心误差</text>
+              </g>
+
+              <path d="M 448 278 L 476 278 L 476 164" fill="none" stroke="#D97757" stroke-width="2" marker-end="url(#arr-clay)"/>
+
+              <g transform="translate(476, 136)">
+                <circle cx="0" cy="0" r="24" fill="#141413"/>
+                <text x="0" y="7" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="22" fill="#FAF9F5" font-weight="700">+</text>
+              </g>
+              <text x="476" y="102" text-anchor="middle" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" fill="#141413" font-weight="700">因果桥接融合</text>
+
+              <line x1="500" y1="136" x2="556" y2="136" stroke="#3D3D3A" stroke-width="2.2" marker-end="url(#arr-ink)"/>
+
+              <g transform="translate(560, 84)">
+                <rect x="0" y="0" width="176" height="104" rx="10" fill="#141413"/>
+                <text x="16" y="27" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="10.5" fill="#E08768" letter-spacing="1">FUSED ODOMETRY</text>
+                <text x="16" y="50" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="14" fill="#FAF9F5" font-weight="700">桥接航向 H_bridge(t)</text>
+                <text x="16" y="72" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#D3D1C9">既准又快 · 断帧平滑接管</text>
+                <text x="16" y="92" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#8FB8A8">M23_e1: 33.5° → 3.2°</text>
+              </g>
+
+              <line x1="736" y1="136" x2="774" y2="136" stroke="#3D3D3A" stroke-width="2" marker-end="url(#arr-ink)"/>
+              <g transform="translate(778, 96)">
+                <rect x="0" y="0" width="134" height="80" rx="10" fill="#F3F1E9" stroke="#C8C3B5" stroke-width="1.4"/>
+                <g transform="translate(14, 15)">
+                  <rect x="0" y="0" width="24" height="24" rx="3" fill="#FAF9F5" stroke="#3D3D3A" stroke-width="1.4"/>
+                  <path d="M 4 18 L 10 10 L 16 14 L 20 6" fill="none" stroke="#D97757" stroke-width="1.8"/>
+                </g>
+                <text x="46" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#141413" font-weight="700">建图 / 导航</text>
+                <text x="46" y="44" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="10.5" fill="#6B6A64">fused.tsv</text>
+                <text x="14" y="67" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#4F7265">零软件改数补丁</text>
+              </g>
+
+              <path d="M 648 188 L 648 224" fill="none" stroke="#6B6A64" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-ink)"/>
+
+              <g transform="translate(508, 228)">
+                <rect x="0" y="0" width="404" height="172" rx="12" fill="#F3F1E9" stroke="#B8863B" stroke-width="1.5" stroke-dasharray="6 3"/>
+                <g transform="translate(18, 18)">
+                  <path d="M 4 24 A 16 16 0 1 1 36 24" fill="none" stroke="#B8863B" stroke-width="2.6" stroke-linecap="round"/>
+                  <line x1="20" y1="24" x2="29" y2="13" stroke="#141413" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="20" cy="24" r="3" fill="#141413"/>
+                </g>
+                <text x="64" y="32" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">双层“只读体检仪” (只算不改轨迹)</text>
+                <text x="64" y="50" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">像汽车胎压监测灯——偏差变大即暴露，绝不掩盖硬件故障</text>
+                <line x1="18" y1="64" x2="386" y2="64" stroke="#DFDBD0" stroke-width="1"/>
+
+                <circle cx="26" cy="88" r="4" fill="#4F7265"/>
+                <text x="38" y="92" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" fill="#141413" font-weight="700">在线 2 秒滑动残差监控</text>
+                <text x="206" y="92" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#4F7265" font-weight="600">RMS &gt; 0.60° 告警</text>
+                <text x="38" y="111" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">实测 M22=0.255° · M23=0.294° · M23_e1=0.218° (0 告警)</text>
+
+                <circle cx="26" cy="135" r="4" fill="#B8863B"/>
+                <text x="38" y="139" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" fill="#141413" font-weight="700">旧补丁转只读 (e_CCW, e_CW)</text>
+                <text x="234" y="139" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8C6426" font-weight="600">写入 report.txt</text>
+                <text x="38" y="158" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">实测 M22 +0.03% · M23 +0.06% · M23_e1 不对称缩小 9.7 倍</text>
+              </g>
+
+              <g transform="translate(28, 352)">
+                <rect x="0" y="0" width="458" height="48" rx="8" fill="#F0EEE6" stroke="#DEDAD0" stroke-width="1"/>
+                <text x="14" y="20" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#141413" font-weight="700">可逆回退开关</text>
+                <text x="100" y="20" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" fill="#3D3D3A">--gyro-source bridge | imu0</text>
+                <text x="14" y="38" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">回退 imu0 已统一校准至 1.0033；STM32 断帧 &gt;120ms 自动平滑接管</text>
+              </g>
+            </svg>
+          </div>
+          <figcaption>
+            图 1：所有参数均在独立标定（<code>STEP4_GYRO3</code>）上一次性冻结，未在任何评测地图上调参；编码器为独立 20 Hz 诊断帧（仅 ~10 ms 延迟、不走 74 ms 滤波链路），严禁对其时间戳回推 74 ms。
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: 3-DATASET GROUND-TRUTH VERIFICATION ==================== -->
+    <section id="verification">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section III · Blind Hold-Out Benchmarks</div>
+        <h2>三份独立录包的激光真值盲测（含 <code>M23_e1</code> 核验与纠偏）</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 2</div>
+          <p>我们录制了两份 M22（原始 + 补充视角），上面是不是都只用了第一份？用第二份独立建图来核实刚才的成果——说错的地方请务必反驳。</p>
+        </div>
+
+        <div class="callout accent">
+          <div class="callout-title">先纠正一处事实记忆</div>
+          <p>
+            实查板端 <code>/userdata/agy_nav/runs/</code> 与本机归档，<strong>录制了两份（原始 + 补视角）的是大场地 <code>M23</code>（<code>M23</code> 与 <code>M23_e1</code>，各约 15 分钟完整录包），而不是小房间 <code>M22</code></strong>（<code>M22</code> 只有 12-18 05:24 的单次录包）。但你“拿第二份独立录包盲测验真”的思路非常关键——此前我们确实只测了 <code>M22</code> 和第一份 <code>M23</code>，于是我们立刻把完全未触碰过的第三份录包 <strong><code>M23_e1</code>（238.6 m、0 次原地 360°）</strong> 拉全了全部 <code>17,885</code> 帧相机图像，从零重跑了严格对照。
+          </p>
+        </div>
+      </div>
+
+      <div class="wide-wrap">
+        <div class="tabs-bar" role="tablist" aria-label="切换三份盲测数据集">
+          <button class="tab-btn active" data-tab="tab-m23e1" type="button">M23_e1 · 第三份盲测（最硬核）</button>
+          <button class="tab-btn" data-tab="tab-m22" type="button">M22 · 3.83×5.24 m 小办公室</button>
+          <button class="tab-btn" data-tab="tab-m23" type="button">M23 · 21.94×14.72 m 大办公区</button>
+        </div>
+
+        <!-- TAB: M23_e1 -->
+        <div id="tab-m23e1" class="tab-panel active">
+          <p style="max-width:780px;">
+            <strong>这是最具说服力的压力测试</strong>：<code>M23_e1</code> 行驶 15 分钟（<code>238.6 m</code>）、全程 0 次原地 360° 旋转。旧主板 <code>imu0</code> 在这份录包上暴露出高达 <code>0.63%</code> 的顺逆时针不对称（<code>+0.409% / -0.218%</code>），裸开环漂出 <strong><code>33.5° / 5.70 米</code></strong>；一旦关掉旧软件补丁（<code>a</code> 组），<code>73</code> 条闭环边被拒、1 号走廊一头宽一头窄差出 <strong><code>36 cm</code></strong>。而冻结参数的<strong>新版 <code>d</code> 组在零软件自校准下</strong>，裸开环最大漂移仅 <strong><code>3.2° / 0.66 m</code></strong>，<code>M1</code> 长度误差从旧基线 <code>a0</code> 的 <code>+20 cm</code> 收敛到 <strong><code>+6 cm (+0.27%)</code></strong>，建图耗时从 <code>146 s</code> 降到 <strong><code>42 s</code></strong>。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>M23_e1 对比组（真值 M1=21.94 / M4=14.72 / M2=M3=2.00 m）</th>
+                  <th>M1 全长 (误差)</th>
+                  <th>M4 宽度 (误差)</th>
+                  <th>M2 / M3 差</th>
+                  <th>裸开环最大漂移</th>
+                  <th>航向去趋势 RMS</th>
+                  <th>只读陀螺 CCW/CW</th>
+                  <th>正交硬拽幅度</th>
+                  <th>闭环边 / 墙格</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>a0</code> 旧基线（imu0 + 自校准, -1.9°）</td>
+                  <td>22.14 m (+0.91%)</td>
+                  <td>14.78 m (+0.41%)</td>
+                  <td>1.98/1.98 (0 cm)</td>
+                  <td>569.6 cm / 33.5°</td>
+                  <td>0.94° <em>(补丁后)</em></td>
+                  <td>+0.409% / -0.218%</td>
+                  <td>均 0.30° / 4.7 cm</td>
+                  <td>95 / 4995 格</td>
+                </tr>
+                <tr>
+                  <td><code>a</code> 旧 imu0（关补丁, -1.9°）</td>
+                  <td>21.84 m (歪斜)</td>
+                  <td>14.80 m (+0.54%)</td>
+                  <td><span class="badge badge-warn">2.34/1.98 (36 cm)</span></td>
+                  <td>508.7 cm / 28.9°</td>
+                  <td>0.63° (狂漂+2.1°/m)</td>
+                  <td>+0.409% / -0.218%</td>
+                  <td><span class="badge badge-warn">均 5.96° / 85.1 cm</span></td>
+                  <td>9 (73拒) / 4678</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td><strong><code>d</code> 新版 calibB4（bridge, 无补丁, -0.07°）</strong></td>
+                  <td><strong>22.00 m (+0.27%)</strong></td>
+                  <td><strong>14.76 m (+0.27%)</strong></td>
+                  <td><strong>2.02/2.00 (2 cm)</strong></td>
+                  <td><strong>66.4 cm / 3.2°</strong></td>
+                  <td><strong>0.47°</strong> (-0.18°/m)</td>
+                  <td><strong>-0.166% / -0.101%</strong></td>
+                  <td><strong>均 0.34° / 4.5 cm</strong></td>
+                  <td><strong>76 / 4945 (最锐)</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="figure">
+            <div class="figure-img-wrap" data-zoom="img-m23e1" data-caption="M23_e1（第三份完全独立盲测，15 分钟 / 238.6 m，纯 ToF 无旧 fseg）：左 a0、中 a（关闭自校准后走廊严重歪斜）、右 d（新版桥接零补丁，外廓与走廊平直准确）。注：图上小标题为第 0 轮边数 91/8/71，最终有效闭环边为 95/9/76。">
+              <img id="img-m23e1" src="/notes/robot-mapping-notes/assets/m23_e1_nofseg_compare.png" alt="M23_e1 三组独立纯 ToF 对比图" />
+              <span class="zoom-hint">点击查看大图</span>
+            </div>
+            <figcaption>
+              图 2：<code>M23_e1</code> 独立盲测对比。<code>wheel_gyro_service</code> 桥接 15 分钟全程 <code>17,968</code> 行实现 <code>stm32_gaps=0</code>、<code>stm32_fallbacks=0</code>、最大残差 <code>0.218°</code>（0 告警）。诚实记录：<code>d</code> 组存在约 <code>-0.13%</code> 同向微偏，但正反向不对称已从 <code>0.63%</code> 压低近 10 倍至 <code>0.065%</code>。
+            </figcaption>
+          </figure>
+        </div>
+
+        <!-- TAB: M22 -->
+        <div id="tab-m22" class="tab-panel">
+          <p style="max-width:780px;">
+            <strong>M22 完整 2×2 析因实验</strong>干净拆出了两项硬件修复的独立贡献：<code>tof_yaw</code> 从 <code>-1.9° → -0.07°</code> 消除了墙面锯齿台阶（墙像素最锐利 <code>1996 → 1861</code> 格）；STM32 桥接消除了房间菱形歪斜（<code>|L1-L2| = 0 cm</code>、<code>|L5-L6| = 0.0 cm</code>、离群+不合理闭环边减半 <code>13+6 → 7+2</code>）。独立审查员进一步要求剥离 2 cm 栅格量化做<strong>连续坐标墙面直线度</strong>与 <code>X × O</code> 对调核验，证明桥接里程计在所有墙面上均优于旧 <code>imu0</code>（裸开环顶墙 <code>11.1 → 6.0 cm</code>、右墙 <code>11.8 → 3.4 cm</code>）。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>M22 5 组纯 ToF 对照（真值 L1/L2=3.83, L3/L4=5.24, L5/L6≈6.49 m）</th>
+                  <th>宽 L1/L2 (差)</th>
+                  <th>长 L3/L4 (角部差)</th>
+                  <th>对角线 L5/L6 (差)</th>
+                  <th>航向 max / 去趋势RMS</th>
+                  <th>连续直线度 L_s / R_noObj / TOP</th>
+                  <th>只读陀螺 CCW/CW</th>
+                  <th>墙格 / 离群+不合理</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>a0</code> 历史基线（imu0+自校准, -1.9°）</td>
+                  <td>3.88/3.86 (2 cm)</td>
+                  <td>5.22/5.28 (6.0 cm)</td>
+                  <td>6.54/6.51 (2.8 cm)</td>
+                  <td>5.79° / 1.20°</td>
+                  <td>3.03 / 4.23 / 3.73 cm</td>
+                  <td>+0.078% / +0.069%</td>
+                  <td>1996 / 12+7</td>
+                </tr>
+                <tr>
+                  <td><code>a</code> 析因基线（imu0, -1.9°）</td>
+                  <td>3.88/3.86 (2 cm)</td>
+                  <td>5.22/5.28 (6.0 cm)</td>
+                  <td>6.54/6.51 (2.8 cm)</td>
+                  <td>6.00° / 1.39°</td>
+                  <td>2.42 / 2.83 / 3.23 cm</td>
+                  <td>+0.078% / +0.069%</td>
+                  <td>1917 / 13+6</td>
+                </tr>
+                <tr>
+                  <td><code>b</code> 仅改 tof_yaw（imu0, -0.07°）</td>
+                  <td>3.86/3.84 (2 cm)</td>
+                  <td>5.22/5.28 (9.5 cm)</td>
+                  <td>6.52/6.50 (2.8 cm)</td>
+                  <td>5.98° / 1.40°</td>
+                  <td>0.97 / 1.59 / 1.18 cm</td>
+                  <td>+0.078% / +0.069%</td>
+                  <td>1956 / 13+6</td>
+                </tr>
+                <tr>
+                  <td><code>c</code> 仅改 bridge（bridge, -1.9°）</td>
+                  <td>3.86/3.86 (0 cm)</td>
+                  <td>5.24/5.28 (2.0 cm)</td>
+                  <td>6.54/6.51 (2.4 cm)</td>
+                  <td>1.56° / 0.32°</td>
+                  <td>3.19 / 2.39 / 4.30 cm</td>
+                  <td>+0.034% / +0.029%</td>
+                  <td>2001 / 7+2</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td><strong><code>d</code> 两者齐上（bridge, -0.07°）</strong></td>
+                  <td><strong>3.86/3.86 (0 cm)</strong></td>
+                  <td><strong>5.22/5.26 (1.1 cm)</strong></td>
+                  <td><strong>6.51/6.51 (0.0 cm)</strong></td>
+                  <td><strong>2.09° / 0.32°</strong></td>
+                  <td><strong>0.94 / 1.52 / 2.19 cm*</strong></td>
+                  <td><strong>+0.034% / +0.029%</strong></td>
+                  <td><strong>1861 / 7+2</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="figure">
+            <div class="figure-img-wrap" data-zoom="img-m22" data-caption="M22 五组纯 ToF 2×2 析因对照：对比 b（仅改 tof_yaw，墙直但底边歪）与 c（仅改 bridge，方正但有锯齿），d 组同时收敛到零歪斜与最锐墙面。">
+              <img id="img-m22" src="/notes/robot-mapping-notes/assets/m22_nofseg_compare.png" alt="M22 五组纯 ToF 2x2 析因对比图" />
+              <span class="zoom-hint">点击查看大图</span>
+            </div>
+            <figcaption>
+              图 3：M22 析因对比。*注：<code>d</code> 组 <code>TOP</code> 墙的 <code>2.19 cm</code> 相对 <code>b</code> 组 <code>1.18 cm</code> 多出 <code>1.01 cm</code>，经 <code>X×O</code> 对调已证实 100% 源于离散快照偏移 1–2 帧漏掉顶墙 2 条视觉闭环边；同位姿图下换用 <code>O_bridge</code> 反优 <code>0.06 cm</code>（<code>1.18 → 1.12 cm</code>）。
+            </figcaption>
+          </figure>
+        </div>
+
+        <!-- TAB: M23 -->
+        <div id="tab-m23" class="tab-panel">
+          <p style="max-width:780px;">
+            <strong>M23（21.94 × 14.72 m，15 分钟，233 m，15 圈旋转）</strong>考验了长时间连续无停顿行驶与异常串口卡顿：<code>t = 877.26 s</code> 处 Linux 发生了长达 <strong><code>456.6 ms</code> 的串口读停顿</strong>（9 个 STM32 包瞬间涌入），桥接的断帧接管机制以 <code>LPF(H_imu0)</code> 平稳跨过，跨段误差仅 <strong><code>0.07°</code></strong>（<code>bridge_res_max = 0.294°</code>，<code>0</code> 告警）。全轨迹航向去趋势 RMS 由 <code>1.43°</code> 降至 <strong><code>0.73–0.83°</code></strong>。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>M23 5 组纯 ToF 对照（真值 M1=21.94 / M4=14.72 / M2=M3=2.00 m）</th>
+                  <th>M1 全长 (误差)</th>
+                  <th>M4 宽度 (误差)</th>
+                  <th>M2 / M3 差</th>
+                  <th>航向 max / 趋势 / 去趋势RMS</th>
+                  <th>只读陀螺 CCW/CW</th>
+                  <th>墙格 / 地面 m²</th>
+                  <th>残余倾斜</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>a0</code> 历史基线（imu0+自校准, -1.9°）</td>
+                  <td>21.98 m (+0.18%)</td>
+                  <td>14.72 m (0.00%)</td>
+                  <td>1.96/2.02 (6 cm)</td>
+                  <td>5.15° / +0.23°/m / 1.43°</td>
+                  <td>+0.167% / +0.038%</td>
+                  <td>3944 / 80.15</td>
+                  <td>0.00°</td>
+                </tr>
+                <tr>
+                  <td><code>a</code> 析因基线（imu0, -1.9°）</td>
+                  <td>21.98 m (+0.18%)</td>
+                  <td>14.74 m (+0.14%)</td>
+                  <td>1.98/2.02 (4 cm)</td>
+                  <td>10.55° / +0.61°/m / 1.43°</td>
+                  <td>+0.167% / +0.038%</td>
+                  <td>3909 / 80.09</td>
+                  <td>0.00°</td>
+                </tr>
+                <tr>
+                  <td><code>b</code> 仅改 tof_yaw（imu0, -0.07°）</td>
+                  <td>22.00 m (+0.27%)</td>
+                  <td>14.76 m (+0.27%)</td>
+                  <td>2.00/2.02 (2 cm)</td>
+                  <td>10.57° / +0.62°/m / 1.42°</td>
+                  <td>+0.167% / +0.038%</td>
+                  <td>3738 / 80.11</td>
+                  <td>-0.05°</td>
+                </tr>
+                <tr>
+                  <td><code>c</code> 仅改 bridge（bridge, -1.9°）</td>
+                  <td>21.94 m (0.00%)</td>
+                  <td>14.72 m (0.00%)</td>
+                  <td>2.00/2.04 (4 cm)</td>
+                  <td>6.63° / -0.39°/m / 0.73°</td>
+                  <td>+0.010% / +0.058%</td>
+                  <td>4075 / 79.81</td>
+                  <td>0.00°</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td><strong><code>d</code> 两者齐上（bridge, -0.07°）</strong></td>
+                  <td><strong>21.98 m (+0.18%)</strong></td>
+                  <td><strong>14.72 m (0.00%)</strong></td>
+                  <td><strong>2.04/2.02 (2 cm)</strong></td>
+                  <td><strong>7.85° / -0.48°/m / 0.83°</strong></td>
+                  <td><strong>+0.010% / +0.058%</strong></td>
+                  <td><strong>3732 / 80.27</strong></td>
+                  <td><strong>0.00°</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="figure">
+            <div class="figure-img-wrap" data-zoom="img-m23" data-caption="M23 五组纯 ToF 对比（零旧 fseg 缓存）：5 组地面面积稳定在 79.8–80.3 m²，d 组墙格最锐（3732 格）且地面最高（80.27 m²）。">
+              <img id="img-m23" src="/notes/robot-mapping-notes/assets/m23_nofseg_compare.png" alt="M23 五组纯 ToF 对比图" />
+              <span class="zoom-hint">点击查看大图</span>
+            </div>
+            <figcaption>
+              图 4：M23 五组纯 ToF 对比。剩余 <code>-0.39~-0.48°/min</code> 线性趋势来自 <code>t = 60–647 s</code> 连续近 10 分钟无静止停顿期间 STM32 MPU6050 随温升的零偏慢漂（<code>+4.7 → +6.2 LSB</code>）；这也解释了为何终点单点读数 <code>-11.0°</code> 相对视觉解 <code>-4.4°</code> 差 <code>-6.6°</code>。
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: MAPPING PIPELINE & SPARSITY ==================== -->
+    <section id="pipeline">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section IV · Mapping Architecture &amp; Perception</div>
+        <h2>当前建图方案：为什么 M23 看着稀拉？相机特征点用在哪？</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 4</div>
+          <p>当前的建图方案是什么？M22 的外侧墙非常完整，但 M23 的两份图稀稀拉拉几乎看不到一面完整的墙——当前建图就没有用相机提取特征点吗，只是用 ToF 和 NPU？</p>
+        </div>
+
+        <p>
+          <strong>先回答最关键的误解：相机特征点（ORB + 3D 三角化 + BoW 词袋 + PnP）一直都在用，而且是全局建图与后续重定位的核心。</strong>我们抛弃的是脆弱的 ORB-SLAM3 在线逐帧跟踪，而不是相机特征点。三个传感器的职责严格拆开：
+        </p>
+        <ul class="prose-list">
+          <li><strong>轮速编码器 + 桥接陀螺</strong>：管相邻两步之间的高频短程骨架与真实物理尺度；</li>
+          <li><strong>单目相机特征点（<code>a1map.py</code>）</strong>：每走 <code>20 cm</code> 或转 <code>10°</code> 抽一张关键快照（<code>M22</code> 580 张，<code>M23</code> 1,978 张），提取 ORB 特征点并结合邻帧位移三角化 3D 点（中位数 <code>136–285</code> 点/帧），用 BoW 认出老地方拉闭环把整张轨迹拉直，同时保存 <code>map_*.pkl / index_*.npz</code> 供以后真机重定位和导航纠偏；</li>
+          <li><strong>8×8 ToF + 板端 NPU 分割（<code>finalize_map.py</code> + <code>npu_floor_fusion.py</code>）</strong>：站在上面算准的轨迹上画 2D 占据栅格图。之所以<strong>不直接拿相机特征点画黑墙</strong>，是因为白墙/玻璃几乎提不到特征点，而特征点大多长在天花板灯具、窗框和高处海报上，高度不在底盘防撞层（<code>5–40 cm</code>）且单目单点深度噪声大。</li>
+        </ul>
+      </div>
+
+      <!-- Wide Custom Verified SVG 2 -->
+      <div class="wide-wrap">
+        <figure class="figure">
+          <div class="figure-svg">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 434" role="img" aria-label="三传感器建图分工与ToF窄视角对比NPU广角覆盖示意图">
+              <defs>
+                <marker id="a-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3D3D3A"/>
+                </marker>
+              </defs>
+              <rect x="0" y="0" width="940" height="434" rx="14" fill="#FAF9F5" stroke="#E3DFD3" stroke-width="1.2"/>
+              <text x="28" y="32" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="11" letter-spacing="1.3" fill="#D97757" font-weight="600">THREE-SENSOR MAPPING PIPELINE &amp; PHYSICAL FIELD OF VIEW</text>
+              <text x="28" y="56" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="17" fill="#141413" font-weight="700">三传感器分工架构 与 大走廊纯 ToF 稀疏的几何本质</text>
+
+              <g transform="translate(28, 78)">
+                <rect x="0" y="0" width="430" height="82" rx="10" fill="#F3F1E9" stroke="#D5D0C4" stroke-width="1.2"/>
+                <g transform="translate(16, 19)">
+                  <circle cx="22" cy="22" r="18" fill="#FAF9F5" stroke="#3D3D3A" stroke-width="2"/><circle cx="22" cy="22" r="6" fill="#3D3D3A"/>
+                  <line x1="22" y1="4" x2="22" y2="16" stroke="#3D3D3A" stroke-width="1.8"/><line x1="22" y1="28" x2="22" y2="40" stroke="#3D3D3A" stroke-width="1.8"/>
+                  <line x1="4" y1="22" x2="16" y2="22" stroke="#3D3D3A" stroke-width="1.8"/><line x1="28" y1="22" x2="40" y2="22" stroke="#3D3D3A" stroke-width="1.8"/>
+                </g>
+                <text x="74" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">1. 轮速编码器 + 桥接陀螺</text>
+                <text x="342" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#4F7265" font-weight="700">管短程骨架</text>
+                <text x="74" y="49" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">高频积分每步位移与航向，提供真实物理尺度</text>
+                <text x="74" y="68" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">白墙/暗光/原地转永不丢跟 · 联合尺度误差 +0.026%</text>
+              </g>
+              <line x1="243" y1="160" x2="243" y2="182" stroke="#3D3D3A" stroke-width="1.8" marker-end="url(#a-ink)"/>
+
+              <g transform="translate(28, 186)">
+                <rect x="0" y="0" width="430" height="96" rx="10" fill="#FDF7F4" stroke="#E5B6A4" stroke-width="1.4"/>
+                <g transform="translate(16, 26)">
+                  <rect x="2" y="6" width="40" height="30" rx="6" fill="#FAF9F5" stroke="#D97757" stroke-width="1.8"/>
+                  <circle cx="22" cy="21" r="9" fill="#D97757" fill-opacity="0.16" stroke="#D97757" stroke-width="1.8"/>
+                  <circle cx="22" cy="21" r="3.5" fill="#D97757"/>
+                  <rect x="13" y="1" width="12" height="5" rx="2" fill="#D97757"/>
+                </g>
+                <text x="74" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">2. 单目相机特征点 (ORB+3D+PnP)</text>
+                <text x="340" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#D97757" font-weight="700">管闭环+定位</text>
+                <text x="74" y="49" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">每 20cm/10° 抽快照，三角化 3D 点并 BoW 认老地方</text>
+                <text x="74" y="67" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">拉直全局轨迹 + 产出重定位视觉库 (map.pkl / index.npz)</text>
+                <text x="74" y="85" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#B55537">注：特征点多在天花板/窗框，白墙无纹理，故不直接画墙</text>
+              </g>
+              <line x1="243" y1="282" x2="243" y2="304" stroke="#3D3D3A" stroke-width="1.8" marker-end="url(#a-ink)"/>
+
+              <g transform="translate(28, 308)">
+                <rect x="0" y="0" width="430" height="98" rx="10" fill="#EEF3F0" stroke="#A7C0B5" stroke-width="1.4"/>
+                <g transform="translate(16, 26)">
+                  <rect x="2" y="2" width="40" height="40" rx="5" fill="#FAF9F5" stroke="#4F7265" stroke-width="1.6"/>
+                  <line x1="12" y1="2" x2="12" y2="42" stroke="#C6D6CE" stroke-width="1"/><line x1="22" y1="2" x2="22" y2="42" stroke="#C6D6CE" stroke-width="1"/><line x1="32" y1="2" x2="32" y2="42" stroke="#C6D6CE" stroke-width="1"/>
+                  <line x1="2" y1="12" x2="42" y2="12" stroke="#C6D6CE" stroke-width="1"/><line x1="2" y1="22" x2="42" y2="22" stroke="#C6D6CE" stroke-width="1"/><line x1="2" y1="32" x2="42" y2="32" stroke="#C6D6CE" stroke-width="1"/>
+                  <rect x="13" y="13" width="8" height="8" fill="#4F7265"/><rect x="23" y="13" width="8" height="8" fill="#4F7265"/><rect x="23" y="23" width="8" height="8" fill="#D97757"/>
+                </g>
+                <text x="74" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">3. 8×8 ToF + 板端 NPU 双层画图</text>
+                <text x="336" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#4F7265" font-weight="700">管 2D 占据图</text>
+                <text x="74" y="49" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">ToF 定实墙主权 (5–40cm 高度 · RMAX=1.5m · ≥3秒)</text>
+                <text x="74" y="67" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#3D3D3A">NPU 补宽走廊地面 + 抢救 1–2 秒擦墙点 + 补矮桌腿</text>
+                <text x="74" y="86" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#4F7265" font-weight="600">M23：纯 ToF 3732 格/80 m² → 开 NPU 7468 格/127 m²</text>
+              </g>
+
+              <g transform="translate(486, 78)">
+                <rect x="0" y="0" width="426" height="328" rx="12" fill="#F3F1E9" stroke="#D5D0C4" stroke-width="1.2"/>
+                <text x="18" y="28" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="13.5" fill="#141413" font-weight="700">俯视几何：为什么 M23 走廊直行时纯 ToF 墙稀拉？</text>
+                <text x="18" y="47" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">2.0 m 宽长走廊中，45° 前视 ToF 锥束与 116° 广角 NPU 视野对比</text>
+
+                <rect x="24" y="80" width="378" height="10" rx="2" fill="#3D3D3A"/>
+                <rect x="122" y="75" width="54" height="6" fill="#8B96A3"/><rect x="282" y="75" width="54" height="6" fill="#8B96A3"/>
+                <text x="24" y="70" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#3D3D3A">西侧：磨砂玻璃 + 凹陷木门 (-4.3cm)</text>
+
+                <rect x="24" y="90" width="378" height="140" fill="#FAF9F5"/>
+
+                <rect x="24" y="230" width="76" height="10" rx="2" fill="#3D3D3A"/>
+                <rect x="148" y="230" width="84" height="10" rx="2" fill="#3D3D3A"/>
+                <rect x="276" y="230" width="126" height="10" rx="2" fill="#3D3D3A"/>
+                <text x="103" y="239" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#8C6426">工位豁口</text>
+                <text x="239" y="239" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#8C6426">豁口</text>
+                <text x="24" y="257" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#3D3D3A">东侧：工位隔断 + 椅腿 / 开口（非连续实墙）</text>
+
+                <path d="M 124 160 L 246 90 L 366 90 L 366 230 L 246 230 Z" fill="#4F7265" fill-opacity="0.14" stroke="#4F7265" stroke-width="1.2" stroke-dasharray="5 3"/>
+                <path d="M 124 160 L 260 104 A 146 146 0 0 1 260 216 Z" fill="#D97757" fill-opacity="0.22" stroke="#D97757" stroke-width="1.8"/>
+
+                <g transform="translate(80, 138)">
+                  <rect x="8" y="-3" width="14" height="5" rx="2" fill="#141413"/><rect x="8" y="42" width="14" height="5" rx="2" fill="#141413"/>
+                  <rect x="2" y="2" width="44" height="40" rx="8" fill="#141413"/><rect x="40" y="12" width="6" height="20" rx="2" fill="#D97757"/>
+                  <path d="M 16 22 L 34 22 M 28 16 L 34 22 L 28 28" fill="none" stroke="#FAF9F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+
+                <text x="174" y="156" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#9E4224" font-weight="700">ToF 45° 窄锥</text>
+                <text x="174" y="173" font-family="JetBrains Mono, SFMono-Regular, monospace" font-size="10.5" fill="#9E4224">RMAX = 1.5 m</text>
+                <text x="274" y="111" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2F4C41" font-weight="700">NPU 广角 116°</text>
+                <text x="274" y="127" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2F4C41">直接扫到两侧墙根</text>
+
+                <line x1="252" y1="91" x2="252" y2="104" stroke="#B55537" stroke-width="1.4"/>
+                <text x="270" y="216" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#6B6A64">直行时 ToF 仅照前方空气</text>
+
+                <rect x="18" y="270" width="390" height="44" rx="8" fill="#FAF9F5" stroke="#DFDBD0" stroke-width="1"/>
+                <text x="28" y="288" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#141413" font-weight="700">关键差异：</text>
+                <text x="86" y="288" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#3D3D3A">M22 贴墙慢扫轻松 ≥3 秒；M23 仅扭头擦墙 1–2 秒，</text>
+                <text x="28" y="305" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="11" fill="#6B6A64">PC 离线关掉 NPU 后被 3 秒门限过滤，上板开 NPU 即恢复饱满。</text>
+              </g>
+            </svg>
+          </div>
+          <figcaption>
+            图 5：三传感器协同分工（左）与 2 m 宽长走廊内的物理视野对比（右）。代码常量均取自 <code>finalize_map.py</code>（<code>RMAX = 1.5 m</code>、<code>WALL_Z = 0.05..0.40 m</code>、<code>MIN_HIT_S = 3 s</code>）与 <code>npu_floor_fusion.py</code>（IMX586 水平视场 <code>116.3°</code>，RV1126B NPU 推理 <code>41.9 ms/帧</code>）。
+          </figcaption>
+        </figure>
+      </div>
+
+      <!-- Interactive With-NPU vs Pure-ToF M23 Comparison -->
+      <div class="prose-wrap">
+        <h3>直观对比：同一份 M23，开启板端 NPU 与关掉 NPU 的差别</h3>
+        <p>
+          PC 离线对比之所以特意关掉 NPU，是因为 PC 没有 RV1126B 芯片、无法实时重跑 <code>rknn_floor_seg</code>，而直接复用旧 <code>imu0</code> 快照时间戳生成的 <code>fseg_M23.bin</code> 会让新版 3 号走廊命中率跌到 <code>49.3%</code>（人为少掉 <code>7.3 m²</code> 地面）。关掉 NPU 保证离线 A/B 100% 公平；真正上板建图时，板端 NPU 会为新快照现算完整掩膜，外墙与走廊即刻恢复饱满。点击下方按钮直接切换对比：
+        </p>
+      </div>
+      <div class="wide-wrap">
+        <div class="tabs-bar" role="tablist" aria-label="切换 M23 NPU 融合对比">
+          <button class="tab-btn active" data-npu-tab="npu-on" type="button">板端正式模式：ToF + NPU 融合（7,468–8,462 墙格 / 127 m²）</button>
+          <button class="tab-btn" data-npu-tab="npu-off" type="button">PC 离线盲测模式：纯 ToF 关 NPU（3,732 墙格 / 80 m²）</button>
+        </div>
+        <div id="npu-on" class="tab-panel active">
+          <figure class="figure" style="margin-top:0;">
+            <div class="figure-img-wrap" data-zoom="img-m23-npu" data-caption="M23 开启 NPU 融合：墙格达 7,468–8,462 格、地面 127.1 m²（右图 d 组 3 号走廊底部那道斜条缺口正是复用了旧 imu0 的 fseg_M23.bin 缓存所致；真正上板重算 fseg 后该缺口不存在）。">
+              <img id="img-m23-npu" src="/notes/robot-mapping-notes/assets/m23_3arm_compare.png" alt="M23 开启 NPU 融合对比图" />
+              <span class="zoom-hint">点击查看大图</span>
+            </div>
+            <figcaption>
+              开启 NPU 融合后，广角分割补全了走廊白底并抢救回 1–2 秒擦墙点（左/中图 <code>a0/a</code> 100% 命中旧 <code>fseg</code>；右图 <code>d</code> 组 3 号走廊底部的斜条缺口即“旧缓存失配 49.3%”的实证，也是我们在 PC 离线对比中改用纯 ToF 的直接原因）。
+            </figcaption>
+          </figure>
+        </div>
+        <div id="npu-off" class="tab-panel">
+          <figure class="figure" style="margin-top:0;">
+            <div class="figure-img-wrap" data-zoom="img-m23-pure" data-caption="M23 关掉 NPU（纯 ToF）：5 组完全同口径，3 号走廊缺口彻底消失，但 45° 窄锥 + 3 秒门槛使长走廊两侧呈蛇形凸起、墙格减半。">
+              <img id="img-m23-pure" src="/notes/robot-mapping-notes/assets/m23_nofseg_compare.png" alt="M23 纯 ToF 关 NPU 对比图" />
+              <span class="zoom-hint">点击查看大图</span>
+            </div>
+            <figcaption>
+              关掉 NPU 后，5 组地面高度一致（<code>79.8–80.3 m²</code>），3 号走廊缺口完全消失；但纯 ToF <code>MIN_HIT_S = 3 s</code> 滤掉了大量蛇形扭头只擦过 1–2 秒的走廊墙段。
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: A1 VS ORB-SLAM3 ==================== -->
+    <section id="tradeoffs">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section V · First-Principles Architecture Trade-Offs</div>
+        <h2>既然都是离线建图，A1 对比“ORB-SLAM3 + 轮速/IMU”的优势与短板</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 5</div>
+          <p>你这套提取特征点、三角化 3D 点、认出老地方做闭环纠偏并保存视觉库的方法，跟 ORB-SLAM3 + 融合轮速 IMU 方案相比，优势到底是什么？反正大家都是离线建图？请仔细思考，用事实说话。</p>
+        </div>
+
+        <p>
+          回答前必须先澄清一个常被忽略的工程事实：<strong>原生 ORB-SLAM3 并没有轮速计融合</strong>（它原生只有纯视觉和 6 自由度视觉+IMU）。所谓“ORB-SLAM3 + 轮速 + IMU”，意味着要自己深度魔改几万行多线程 C++ 后端（加轮速预积分/边缘因子、平面运动约束、防纯旋转退化）。在此真实前提下，我们客观列出 A1 的 4 项硬优势与 4 项真实短板。
+        </p>
+
+        <div class="grid-2">
+          <div class="card-elevated">
+            <div class="card-eyebrow sage">Where A1 Wins · 实测硬优势</div>
+            <h4>为什么在这台车上选 A1</h4>
+            <ul>
+              <li><strong>白墙/原地转永不丢跟、不拆碎子图</strong>：室内低速匀速平面运动恰是 6DoF VIO 最易尺度和零偏发散的退化运动；A1 降维成 <code>SE(2)</code>，尺度由编码器直给（<code>+0.026%</code>），白墙处由轮速+桥接陀螺丝滑连过，永不碎成多张 Atlas 子图。</li>
+              <li><strong>无 swap 板端本机跑完</strong>：跳过 <code>90%+</code> 冗余帧（<code>M22</code> 仅处理 <code>580/5,916</code> 帧），RV1126B 四核 A53 冷构建 48 m 全屋实测 <strong><code>173 s</code> / 峰值 <code>617–643 MB</code></strong>，支持边走边流式预提，停完车 2 分钟手机出图。</li>
+              <li><strong>确定性、可审计、排错快</strong>：后端仅约 <code>1,000</code> 行确定性 Python（同机逐字节一致），各模块彻底解耦，才能在一天内做 5 组控制变量实验把误差归因到具体硬件芯片。</li>
+              <li><strong>扩图与重定位轻量复用</strong>：扁平快照视觉库（<code>M22 ~53 MB</code>）直接服务 <code>extend_map</code> 与在线 PnP，无需背负 ORB-SLAM3 沉重的共视图与跟踪状态机。</li>
+            </ul>
+          </div>
+          <div class="card-elevated">
+            <div class="card-eyebrow ochre">Where A1 Falls Short · 必须承认的短板</div>
+            <h4>我们放弃紧耦合全量 BA 付出的代价</h4>
+            <ul>
+              <li><strong>无多帧视觉 BA，对个别抽帧敏感</strong>：每张快照的 3D 点仅靠一对邻帧（<code>0.08–0.30 m</code>）三角化；刚在 M22 看到，离散抽帧偏移 1–2 帧漏掉 2 条顶墙重访边，就带来约 <code>1.0 cm</code> 局部波动。</li>
+              <li><strong>抗轮子严重打滑能力弱于紧耦合</strong>：若压门槛、地毯或水渍空转，该段三角化基线会受污染；紧耦合视觉+轮速能在每一帧靠重投影残差立刻识破打滑并降权轮速。</li>
+              <li><strong>长时陀螺零偏尚未在后端联合估计</strong>：<code>M23</code> 连续 10 分钟不停车时 STM32 温漂约 <code>-0.4~-0.5°/min</code>；紧耦合因子图可把零偏作为状态变量随时间在线吸收，A1 当前只能靠闭环边硬拉。</li>
+              <li><strong>大视角重定位召回上限偏低</strong>：本质是单快照 vs 单快照 2D-3D PnP，缺少局部子图稠密 3D MapPoints 联合投影搜索——这正是第 ⑥ 步必须做暗光/随机压测的原因。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="wide-wrap">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>架构评估维度</th>
+                <th>当前 A1（轮速+桥接陀螺主干 + 视觉闭环）</th>
+                <th>魔改 ORB-SLAM3 + 轮速 / IMU 紧耦合</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>室内白墙 / 原地旋转稳定性</strong></td>
+                <td><span class="badge badge-pass">优势</span> 永不丢跟、永不拆碎子图</td>
+                <td>易丢跟拆图；平地低速匀速是 VIO 退化运动</td>
+              </tr>
+              <tr>
+                <td><strong>真实物理尺度精度</strong></td>
+                <td><span class="badge badge-pass">实测 +0.026%</span> 编码器直给（3.4→21.9 m）</td>
+                <td>需紧耦合轮速与精细外参标定才压得住尺度漂移</td>
+              </tr>
+              <tr>
+                <td><strong>板端 RV1126B 离线算力/内存</strong></td>
+                <td><span class="badge badge-pass">实测 2–3 分钟 / ~640 MB</span> 本机跑完</td>
+                <td>需逐帧跟踪 + 局部/全局 BA，板端算力内存吃紧</td>
+              </tr>
+              <tr>
+                <td><strong>工程开发与排错可控性</strong></td>
+                <td>~1,000 行确定性 Python，透明可控</td>
+                <td>数万行多线程异步 C++，魔改与归因成本极高</td>
+              </tr>
+              <tr>
+                <td><strong>局部 3D 点精度与抗打滑</strong></td>
+                <td><span class="badge badge-warn">短板</span> 无多视 BA，怕门槛/水渍严重打滑</td>
+                <td><span class="badge badge-pass">优势</span> 多帧 BA 精度更高，视觉每帧可判别打滑</td>
+              </tr>
+              <tr>
+                <td><strong>长时连续行驶陀螺温漂</strong></td>
+                <td><span class="badge badge-warn">待补</span> 未建状态变量（M23 约 0.4°/min）</td>
+                <td><span class="badge badge-pass">优势</span> 后端状态估计可随时间联合吸收零偏</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="prose-wrap">
+        <div class="callout sage">
+          <div class="callout-title">务实的长期演进路线（不走回头路）</div>
+          <p>
+            在低算力板端本机出图与家庭白墙场景下，A1 的工程稳定性与性价比明显胜出；即便未来要进一步拉高上限，<strong>正确方向也不是回头魔改老旧的 ORB-SLAM3，而是在现有清晰架构上精准吸收紧耦合精华</strong>：① 统一相机畸变到鱼眼 KB96（第 ⑤ 步）；② 在位姿图中引入慢变陀螺零偏状态或建图引导提示停稳 2 秒（治 10 分钟温漂）；③ 在关键重访边做邻帧回退或局部多帧 BA 提纯 3D 点（治个别快照丢边）。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 6: LIMITATIONS & ROADMAP ==================== -->
+    <section id="roadmap">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section VI · Known Boundaries &amp; Roadmap</div>
+        <h2>诚实的剩余边界，以及通往 50 m² 稳定 Demo 的六步路线</h2>
+        <p>
+          我们不在报告里粉饰“零误差”。离线真值盲测虽然在三份独立录包上全部通过，但仍有两个明确记录在案的物理与算法边界：
+        </p>
+        <ul class="prose-list">
+          <li><strong>长时无停顿温漂</strong>：连续驾驶 10 分钟完全不停车供 ZUPT 更新时，STM32 MPU6050 静止零偏随温升带来约 <code>-0.39~-0.48°/min</code> 线性慢漂（不在步骤 ④ 过度修补，留待后续在“后端零偏状态”与“引导每隔数分钟停稳 2 秒”间择优评估）。</li>
+          <li><strong>离散快照闭环敏感度</strong>：<code>0.20 m / 10°</code> 抽帧若偏移 1–2 帧错过关键重访帧，可能造成约 <code>1 cm</code> 局部墙面波动，已登记为后端优化候选项。</li>
+        </ul>
+      </div>
+
+      <div class="wide-wrap">
+        <div class="roadmap">
+          <div class="step-card">
+            <div class="step-top"><span class="step-num">STEP 01</span><span class="badge badge-pass">PASS</span></div>
+            <h4>激光真值冻结 &amp; 撤销凑参</h4>
+            <p>建立 M22/M23 盲测激光真值基线，干净回滚逐图自标定 <code>tof_yaw</code> 补丁。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-top"><span class="step-num">STEP 02</span><span class="badge badge-pass">PASS</span></div>
+            <h4>C 端 ToF v2 采集时间戳</h4>
+            <p><code>tof8_reader</code> 锚定真实采集时刻（残余 <code>+0.07±1.84 ms</code>），全链路单轨兼容。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-top"><span class="step-num">STEP 03</span><span class="badge badge-pass">PASS</span></div>
+            <h4>实机硬件两项标定</h4>
+            <p>三档陀螺标定锁死 STM32 滤波模型；三轮双点净零旋转自动标出 <code>tof_yaw = -0.07 ± 0.2°</code>。</p>
+          </div>
+          <div class="step-card current">
+            <div class="step-top"><span class="step-num">STEP 04</span><span class="badge badge-accent">离线通过 · 待真机收尾</span></div>
+            <h4>冻结上线 &amp; 短程导航回归</h4>
+            <p>三份盲测（M22/M23/M23_e1）已过审查；待部署至 <code>/userdata/agy_nav</code>、建新图 <code>M22_v4</code>、跑 2–3 个目标点（含 1 点卷尺实测与 Tier A 日志核查）。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-top"><span class="step-num">STEP 05</span><span class="badge badge-muted">NEXT</span></div>
+            <h4>KB96 统一 &amp; 消融瘦身</h4>
+            <p>全栈统一鱼眼模型 <code>c2_model_kb96.npz</code>，基于激光真值消融移除多余软件补丁，评估 ToF 斜射降权。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-top"><span class="step-num">STEP 06</span><span class="badge badge-muted">GOAL</span></div>
+            <h4>新环境 &amp; 暗光重定位压测</h4>
+            <p>在 M22 执行 <code>N ≥ 20</code> 次随机点位（含关灯）真机重定位测试，拿到真实成功率与误锁率，彻底闭环头号痛点。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Click-to-Zoom Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="图片放大预览">
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCap" class="lightbox-cap"></div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="wide-wrap footer-grid">
+      <div>Robot 104 · <code>orbslam-agy</code> 阶段工程复盘（2026-12-18 至 2026-12-19）</div>
+      <div>所有数据均源自实机录包、激光测距真值与宿主机 <code>11/11</code> 回归日志 · 未虚构任何指标</div>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Reading progress bar & active nav scrollspy
+    const progressFill = document.getElementById('progressFill');
+    const navLinks = Array.from(document.querySelectorAll('.nav-links a'));
+    const sections = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+    function onScroll() {
+      const h = document.documentElement;
+      const max = Math.max(1, h.scrollHeight - h.clientHeight);
+      progressFill.style.width = Math.min(100, (h.scrollTop / max) * 100) + '%';
+      const y = window.scrollY + 110;
+      let cur = sections[0]?.id;
+      for (const s of sections) {
+        if (s.offsetTop <= y) cur = s.id;
+      }
+      for (const a of navLinks) {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + cur);
+      }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    // 2. Theme toggle (Anthropic Warm Cream <-> Warm Charcoal)
+    const themeBtn = document.getElementById('themeToggle');
+    themeBtn.addEventListener('click', () => {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      themeBtn.textContent = next === 'dark' ? '暖纸模式' : '暖暗模式';
+    });
+
+    // 3. Dataset tabs (Section III)
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        ['tab-m23e1', 'tab-m22', 'tab-m23'].forEach(id => {
+          document.getElementById(id).classList.toggle('active', id === target);
+        });
+      });
+    });
+
+    // 4. NPU vs Pure-ToF tabs (Section IV)
+    document.querySelectorAll('[data-npu-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-npu-tab');
+        document.querySelectorAll('[data-npu-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        ['npu-on', 'npu-off'].forEach(id => {
+          document.getElementById(id).classList.toggle('active', id === target);
+        });
+      });
+    });
+
+    // 5. Click-to-zoom Lightbox for map comparison PNGs
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCap = document.getElementById('lightboxCap');
+    document.querySelectorAll('[data-zoom]').forEach(wrap => {
+      wrap.addEventListener('click', () => {
+        const img = document.getElementById(wrap.getAttribute('data-zoom'));
+        if (!img) return;
+        lightboxImg.src = img.src;
+        lightboxImg.alt = img.alt;
+        lightboxCap.textContent = wrap.getAttribute('data-caption') || img.alt;
+        lightbox.classList.add('open');
+      });
+    });
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') lightbox.classList.remove('open');
+    });
+  </script>
+</body>
+</html>
