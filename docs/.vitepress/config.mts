@@ -42,6 +42,16 @@ export default defineConfig({
           ],
         },
         {
+          text: '机器人建图与定位',
+          items: [
+            {
+              text: 'Robot 104 无激光雷达建图两天复盘',
+              link: 'https://arsenewg.github.io/notes/robot-mapping-notes/',
+              target: '_self',
+            },
+          ],
+        },
+        {
           text: '基础知识图解',
           items: [
             {
