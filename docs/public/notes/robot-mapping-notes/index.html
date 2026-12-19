@@ -689,6 +689,7 @@
         <a href="#bridge">桥接与体检</a>
         <a href="#verification">三份真值盲测</a>
         <a href="#pipeline">建图与视角</a>
+        <a href="#rehearsal">NPU 融合预演</a>
         <a href="#tradeoffs">架构权衡</a>
         <a href="#roadmap">边界与路线图</a>
       </nav>
@@ -716,13 +717,14 @@
       </div>
 
       <div class="qa-index">
-        <div class="qa-index-label">本页完整整理的五个核心问题（点击直达）</div>
+        <div class="qa-index-label">本页完整整理的六个核心问题（点击直达）</div>
         <div class="pill-list">
           <a class="pill" href="#summary"><span class="pill-q">Q1</span> 这两天完成了哪些工作与成果？</a>
           <a class="pill" href="#verification"><span class="pill-q">Q2</span> 用第二份独立录包核实成果（含 M22/M23 纠偏）</a>
           <a class="pill" href="#bridge"><span class="pill-q">Q3</span> 旧补丁、新方案与“只读健康监测”是什么意思？</a>
           <a class="pill" href="#pipeline"><span class="pill-q">Q4</span> 为什么 M23 看着稀拉？相机特征点用在哪？</a>
-          <a class="pill" href="#tradeoffs"><span class="pill-q">Q5</span> 既然都离线建图，A1 对比 ORB-SLAM3 融合的优劣？</a>
+          <a class="pill" href="#rehearsal"><span class="pill-q">Q5</span> 为何复用旧 fseg 会错配？板端重算 NPU 与两段融合预演</a>
+          <a class="pill" href="#tradeoffs"><span class="pill-q">Q6</span> 既然都离线建图，A1 对比 ORB-SLAM3 融合的优劣？</a>
         </div>
       </div>
     </div>
@@ -1380,7 +1382,7 @@
               <span class="zoom-hint">点击查看大图</span>
             </div>
             <figcaption>
-              开启 NPU 融合后，广角分割补全了走廊白底并抢救回 1–2 秒擦墙点（左/中图 <code>a0/a</code> 100% 命中旧 <code>fseg</code>；右图 <code>d</code> 组 3 号走廊底部的斜条缺口即“旧缓存失配 49.3%”的实证，也是我们在 PC 离线对比中改用纯 ToF 的直接原因）。
+              开启 NPU 融合后，广角分割补全了走廊白底并抢救回 1–2 秒擦墙点（左/中图 <code>a0/a</code> 100% 命中旧 <code>fseg</code>；右图 <code>d</code> 组 3 号走廊底部的斜条缺口即“旧缓存失配 49.3%”的实证，下一节已直接用板端 NPU 按新时间戳全量重算并证实该缺口完全消除）。
             </figcaption>
           </figure>
         </div>
@@ -1398,13 +1400,187 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 5: A1 VS ORB-SLAM3 ==================== -->
-    <section id="tradeoffs">
+    <!-- ==================== SECTION 5: FSEG MISMATCH ROOT CAUSE & PC NPU REHEARSAL ==================== -->
+    <section id="rehearsal">
       <div class="prose-wrap">
-        <div class="section-kicker">Section V · First-Principles Architecture Trade-Offs</div>
-        <h2>既然都是离线建图，A1 对比“ORB-SLAM3 + 轮速/IMU”的优势与短板</h2>
+        <div class="section-kicker">Section V · Cache Alignment Root Cause &amp; PC NPU Rehearsal</div>
+        <h2>为什么复用旧 fseg 会时间戳错配？以及板端重算 NPU + M23 两段融合实测预演</h2>
         <div class="question-box">
           <div class="q-tag">问题 5</div>
+          <p>现在 PC 侧是纯 ToF 建图？复用旧 <code>imu0</code> 时期缓存的 <code>fseg_M23.bin</code> 会导致新旧时间戳失配、造成 3 号走廊少 7.3 m² 地面，为什么会错配？能不能现在让板端按正确时间戳重算 <code>fseg</code>，再在 PC 上把 M23 两段重新融合预演给我看看？理解有错请直接反驳。</p>
+        </div>
+
+        <div class="callout sage">
+          <div class="callout-title">先纠偏一个细节：PC 侧并非只能跑纯 ToF</div>
+          <p>
+            PC 侧的 <code>a1map.py</code> 与 <code>extend_map.py</code> <strong>本来就完整支持 ToF + NPU 融合建图</strong>（传入 <code>--floor-seg fseg_*.bin</code> 即可）。PC 缺少的是 RV1126B 上的 RKNN NPU 硬件，<strong>无法直接在 PC 上跑 <code>.rknn</code> 模型生成 <code>fseg_*.bin</code></strong>，必须由板端 NPU 算好后再拉到 PC。前文 5 组离线对比关掉 NPU，只是因为更换底层里程计后不能跨版本混用旧 <code>imu0</code> 缓存，为了 5 组严格同口径才统一关闭。
+          </p>
+        </div>
+
+        <h3>为什么会“时间戳错配”？不是时钟漂移，而是抽帧相位错开 1–2 帧 + 精确纳秒查表</h3>
+        <p>
+          很多人听到“时间戳错配”会以为是系统时钟没同步，其实完全不是。对照 <code>rknn_floor_seg.cpp</code>、<code>a1map.py</code> 与 <code>npu_floor_fusion.py</code> 源码，整个因果链非常直观：
+        </p>
+        <ul class="prose-list">
+          <li><strong>不是每张原图都跑 NPU，而是按里程抽快照</strong>：15 分钟的 <code>M23</code> 录包一共拍了 <code>17,897</code> 张相机原图（<code>20 fps</code>，每帧间隔 <code>50 ms</code>）。无论是板端流式 NPU 还是建图程序，都看着里程计（<code>fused.tsv</code> 里的位移和航向），<strong>每走 <code>0.20 m</code> 或每转 <code>10°</code> 才抽 1 张快照</strong>（共约 <code>1,978</code> 张）。</li>
+          <li><strong>旧缓存只存了“旧里程计挑中的那批帧”</strong>：最初录 <code>M23</code> 时，板端 <code>rknn_floor_seg --stream</code> 跟着旧 <code>imu0</code> 里程计挑出了 <code>1,981</code> 张照片做分割，并以每张照片<strong>精确到纳秒的时间戳 <code>frame_ns</code></strong> 当字典键存进 <code>fseg_M23.bin</code>（例如算了第 <code>1200</code> 帧，但隔壁第 <code>1201</code> 帧根本没跑过 NPU）。</li>
+          <li><strong>换新 <code>bridge</code> 后，抽帧触发点早/晚了 1–2 帧</strong>：新双陀螺桥接消除了 <code>imu0</code> 的 <code>-0.76%</code> 慢速偏心误差，建图程序重新按“20 cm / 10°”抽快照时，走到半程触发点比旧 <code>imu0</code> 早或晚了 1–2 帧——实测在漏命中的 <code>385</code> 帧里，<strong><code>86.2%</code> 离旧缓存中最近的一帧仅差 <code>≤100 ms</code>（1–2 帧）</strong>，画面内容几乎一致。</li>
+          <li><strong>精确字典查表直接丢弃邻帧</strong>：<code>npu_floor_fusion.py</code> 读取掩码用的是精确键查找 <code>masks_by_ns.get(int(snap_ns[k]))</code>——只要错开 1 帧（<code>50 ms</code>）就返回 <code>None</code> 直接跳过。结果 <code>M23</code> 整体精确命中率跌到 <strong><code>80.5%</code>（<code>1593/1978</code>）</strong>，后半程的 3 号走廊局部跌到 <strong><code>49.3%</code></strong>，白白丢掉一半 NPU 地面分割（<code>M23_e1</code> 用旧缓存精确命中率更低，仅 <strong><code>70.0%</code> / <code>1059/1513</code></strong>）。</li>
+        </ul>
+        <p>
+          <strong>上板正式录新包时会遇到这个问题吗？不会。</strong>真机在线建图时，流式 <code>rknn_floor_seg --stream</code> 与后续 <code>a1map.py</code> 读的是<strong>同一份 <code>bridge</code> 里程计 <code>fused.tsv</code></strong>，两端抽出的快照 <code>frame_ns</code> 天然 100% 一一对应。
+        </p>
+
+        <h3>实证 1：板端 NPU 按新 <code>bridge</code> 时间戳全量重算，3 号走廊缺口彻底消失</h3>
+        <p>
+          为了在 PC 上 100% 真实预演上板开 NPU 后的最终建图效果，我们直接调用 RV1126B 板端的 <code>rknn_floor_seg --batch</code>，喂入新 <code>bridge</code> 产出的精确 <code>snapshots.tsv</code> 与板端原始 JPEG，重新生成了两份 100% 精确对齐的 NPU 掩码缓存（<code>M23</code> <code>1978/1978</code> 帧耗时 <code>84.6 s</code> / <code>42.8 ms/帧</code>；<code>M23_e1</code> <code>1513/1513</code> 帧耗时 <code>63.7 s</code> / <code>42.1 ms/帧</code>），随后拉回 PC 重跑完整融合建图。
+        </p>
+      </div>
+
+      <div class="wide-wrap">
+        <figure class="figure">
+          <div class="figure-img-wrap" data-zoom="img-fseg-fix" data-caption="M23（Bridge + calibB4）三组对照：左为纯 ToF（3,732 墙格 / 80.27 m²，3 号走廊 7.99 m²），中为复用旧 fseg_M23.bin（仅 80.5% 命中，119.73 m²，3 号走廊缺口明显），右为板端按新 bridge 快照重算的 100% 对齐 fseg（1978/1978 命中，8,083 墙格 / 128.06 m²，3 号走廊完全恢复至 16.08 m² / 889 墙格）。">
+            <img id="img-fseg-fix" src="/notes/robot-mapping-notes/assets/m23_fseg_fix_compare.png" alt="M23 纯 ToF、旧错配 fseg 与新 100% 对齐 fseg 对比图" />
+            <span class="zoom-hint">点击查看大图</span>
+          </div>
+          <figcaption>
+            图 6：同一份新 <code>bridge + calibB4</code> 轨迹下，3 号走廊（红虚线框）随 NPU 掩码对齐程度的变化。旧错配缓存造成 3 号走廊子区域仅有 <code>13.25 m² / 505 墙格</code>；换回板端重算的 100% 对齐 <code>fseg</code> 后，3 号走廊立刻恢复至 <strong><code>16.08 m² / 889 墙格</code>（墙格 +76%）</strong>，全图地面跃升至 <strong><code>128.06 m²</code>（+8.33 m²）</strong>，彻底证实先前的缺口纯属旧缓存失配假象。
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="prose-wrap">
+        <h3>实证 2：M23 两段独立融合 + <code>M23 + M23_e1</code> 两段合并 PC 完整预演</h3>
+        <p>
+          拿到两份 100% 对齐的新 <code>fseg</code> 后，我们在 PC 上完整演练了三张图：<code>M23</code> 单段（新 <code>bridge</code> + 新 NPU）、<code>M23_e1</code> 单段（新 <code>bridge</code> + 新 NPU），以及调用 <code>extend_map.py --mode extend</code> 把两段合并成统一全图，并与历史基线 <code>M23_e2_v3</code>（旧 <code>imu0 + selfcal</code> 合并图）按同一激光真值口径对照：
+        </p>
+      </div>
+
+      <div class="wide-wrap">
+        <figure class="figure">
+          <div class="figure-img-wrap" data-zoom="img-two-drive" data-caption="M23 两段 PC NPU+ToF 融合预演四连图（激光真值 M1=21.94 m, M4=14.72 m, M2=M3=2.00 m）：(1) M23 新单段 8,083 墙格 / 128.06 m²；(2) M23_e1 新单段 9,750 墙格 / 123.27 m²；(3) 旧版合并 M23_e2_v3（101 锚点 / 7 内部闭环，东墙错层 E_step=17.6 cm）；(4) 新版合并（130 锚点 / 53 内部闭环，东墙错层降至 6.2 cm、平行度 0.12°、160.14 m²）。">
+            <img id="img-two-drive" src="/notes/robot-mapping-notes/assets/m23_two_drive_npu_rehearsal.png" alt="M23 两段单建与新旧两段合并四连对比图" />
+            <span class="zoom-hint">点击查看大图</span>
+          </div>
+          <figcaption>
+            图 7：M23 两段单建与新旧两段合并对比。新版合并（右 4）在 1 号走廊东侧直墙消除了旧版（右 3）的两段拼墙错层（<code>E_step: 17.6 cm → 6.2 cm</code>，直度提升 2.8 倍），跨会话视觉锚点由 <code>101</code> 增至 <code>130</code>，扩展段内部闭环由 <code>7</code> 条增至 <code>53</code> 条（7.6 倍）。
+          </figcaption>
+        </figure>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>建图方案（激光真值：M1=21.94 / M4=14.72 / M2=M3=2.00 m）</th>
+                <th class="num">M1 长度</th>
+                <th class="num">M4 宽度</th>
+                <th class="num">M2 / M3</th>
+                <th class="num">东墙直度 E_step</th>
+                <th class="num">东西平行度</th>
+                <th class="num">墙格数</th>
+                <th class="num">通行地面</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>M23 纯 ToF（关 NPU 对照）</td>
+                <td class="num">21.98 m</td>
+                <td class="num">14.74 m</td>
+                <td class="num">n/a / 2.10 m</td>
+                <td class="num">14.6 cm</td>
+                <td class="num">0.83°</td>
+                <td class="num">3,732</td>
+                <td class="num">80.27 m²</td>
+              </tr>
+              <tr>
+                <td>M23 复用旧错配 <code>fseg</code>（80.5% 命中）</td>
+                <td class="num">21.98 m</td>
+                <td class="num">14.72 m</td>
+                <td class="num">2.06 / 2.08 m</td>
+                <td class="num">7.9 cm</td>
+                <td class="num">0.51°</td>
+                <td class="num">7,468</td>
+                <td class="num">119.73 m²</td>
+              </tr>
+              <tr>
+                <td><strong>M23 新 100% 对齐 <code>fseg</code>（1978/1978）</strong></td>
+                <td class="num"><strong>21.98 m</strong> (+0.18%)</td>
+                <td class="num"><strong>14.72 m</strong> (0.00%)</td>
+                <td class="num">2.04 / 2.08 m</td>
+                <td class="num"><strong>7.9 cm</strong></td>
+                <td class="num">0.47°</td>
+                <td class="num"><strong>8,083</strong></td>
+                <td class="num"><strong>128.06 m²</strong></td>
+              </tr>
+              <tr>
+                <td><strong>M23_e1 新 100% 对齐 <code>fseg</code>（1513/1513）</strong></td>
+                <td class="num"><strong>22.00 m</strong> (+0.27%)</td>
+                <td class="num"><strong>14.76 m</strong> (+0.27%)</td>
+                <td class="num">2.04 / 2.08 m</td>
+                <td class="num"><strong>4.4 cm</strong></td>
+                <td class="num"><strong>0.14°</strong></td>
+                <td class="num"><strong>9,750</strong></td>
+                <td class="num"><strong>123.27 m²</strong></td>
+              </tr>
+              <tr>
+                <td>M23 + M23_e1 旧合并（<code>M23_e2_v3</code>，imu0）</td>
+                <td class="num">21.98 m</td>
+                <td class="num">14.76 m</td>
+                <td class="num">2.04 / 2.02 m</td>
+                <td class="num">17.6 cm（错层）</td>
+                <td class="num">0.17°</td>
+                <td class="num">13,151</td>
+                <td class="num">160.08 m²</td>
+              </tr>
+              <tr class="row-hi">
+                <td><strong>M23 + M23_e1 新合并（bridge + calibB4 + 新 NPU）</strong></td>
+                <td class="num"><strong>22.00 m</strong> (+0.27%)</td>
+                <td class="num"><strong>14.74 m</strong> (+0.14%)</td>
+                <td class="num"><strong>2.03 / 2.06 m</strong></td>
+                <td class="num"><strong>6.2 cm（降 2.8×）</strong></td>
+                <td class="num"><strong>0.12°</strong></td>
+                <td class="num"><strong>12,951</strong></td>
+                <td class="num"><strong>160.14 m²</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="prose-wrap">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-eyebrow sage">跨会话闭环强度</div>
+            <h4>130 锚点 / 53 内部闭环</h4>
+            <p style="font-size:14px; margin:0;">
+              相对旧版合并（<code>101</code> 锚点 / <code>31</code> 一致节点 / <code>7</code> 条扩展闭环），新版达到 <code>130</code> 锚点 / <code>56</code> 一致节点（跨度 <code>24.66 m / 354°</code>）与 <code>53</code> 条内部闭环，两段轨迹锁合更紧。
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-eyebrow">拼墙错层收敛</div>
+            <h4>E_step 17.6 cm → 6.2 cm</h4>
+            <p style="font-size:14px; margin:0;">
+              1 号走廊东侧直墙台阶收敛 <code>2.8 倍</code>，东西墙平行度优化至 <code>0.12°</code>；外轮廓 <code>M1/M4</code> 相对激光真值误差稳定在 <code>+0.27% / +0.14%</code>。
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-eyebrow ochre">多视角视觉库</div>
+            <h4>合并 3,107 个快照</h4>
+            <p style="font-size:14px; margin:0;">
+              在 <code>M23</code>（<code>1,978</code> 帧）基础上净增 <code>1,129</code> 个互补视角与不同光照快照（<code>new_pose=284, diff_light=845</code>），同步服务后续重定位测试。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 6: A1 VS ORB-SLAM3 ==================== -->
+    <section id="tradeoffs">
+      <div class="prose-wrap">
+        <div class="section-kicker">Section VI · First-Principles Architecture Trade-Offs</div>
+        <h2>既然都是离线建图，A1 对比“ORB-SLAM3 + 轮速/IMU”的优势与短板</h2>
+        <div class="question-box">
+          <div class="q-tag">问题 6</div>
           <p>你这套提取特征点、三角化 3D 点、认出老地方做闭环纠偏并保存视觉库的方法，跟 ORB-SLAM3 + 融合轮速 IMU 方案相比，优势到底是什么？反正大家都是离线建图？请仔细思考，用事实说话。</p>
         </div>
 
@@ -1492,10 +1668,10 @@
       </div>
     </section>
 
-    <!-- ==================== SECTION 6: LIMITATIONS & ROADMAP ==================== -->
+    <!-- ==================== SECTION 7: LIMITATIONS & ROADMAP ==================== -->
     <section id="roadmap">
       <div class="prose-wrap">
-        <div class="section-kicker">Section VI · Known Boundaries &amp; Roadmap</div>
+        <div class="section-kicker">Section VII · Known Boundaries &amp; Roadmap</div>
         <h2>诚实的剩余边界，以及通往 50 m² 稳定 Demo 的六步路线</h2>
         <p>
           我们不在报告里粉饰“零误差”。离线真值盲测虽然在三份独立录包上全部通过，但仍有两个明确记录在案的物理与算法边界：
@@ -1526,7 +1702,7 @@
           <div class="step-card current">
             <div class="step-top"><span class="step-num">STEP 04</span><span class="badge badge-accent">离线通过 · 待真机收尾</span></div>
             <h4>冻结上线 &amp; 短程导航回归</h4>
-            <p>三份盲测（M22/M23/M23_e1）已过审查；待部署至 <code>/userdata/agy_nav</code>、建新图 <code>M22_v4</code>、跑 2–3 个目标点（含 1 点卷尺实测与 Tier A 日志核查）。</p>
+            <p>三份纯 ToF 盲测与 M23 两段 NPU 融合预演均已过关；待部署至 <code>/userdata/agy_nav</code>、建新图 <code>M22_v4</code>、跑 2–3 个目标点（含 1 点卷尺实测与 Tier A 日志核查）。</p>
           </div>
           <div class="step-card">
             <div class="step-top"><span class="step-num">STEP 05</span><span class="badge badge-muted">NEXT</span></div>
