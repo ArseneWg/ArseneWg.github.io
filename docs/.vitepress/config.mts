@@ -82,6 +82,12 @@ export default defineConfig({
             },
           ],
         },
+        {
+          text: '年末随笔',
+          items: [
+            { text: '致 2026 年的你', link: '/posts/letter-2026' },
+          ],
+        },
       ],
     },
 
